@@ -1,0 +1,210 @@
+"""Полная проверка с одноразовой PostgreSQL и циклом миграций."""
+
+import argparse
+import os
+import secrets
+import subprocess
+import sys
+from http.client import HTTPConnection
+from time import sleep
+
+import psycopg
+
+
+def docker(*args: str, password: str = "") -> str:
+    return subprocess.check_output(
+        ["docker", *args],
+        env={**os.environ, "POSTGRES_PASSWORD": password},
+        text=True,
+    ).strip()
+
+
+def _migration_check(env: dict[str, str]) -> None:
+    def migrate(*args: str) -> None:
+        subprocess.run(["alembic", *args], check=True, env=env)
+
+
+    migrate("upgrade", "0001")
+
+    url = env["DATABASE_URL"].replace("postgresql+psycopg:", "postgresql:")
+
+    with psycopg.connect(url) as conn:
+        conn.execute(
+            "INSERT INTO accounts (id,email,password_hash,role,name) VALUES (gen_random_uuid(),'test@example.org','test','tutor','Ира')"
+        )
+        conn.execute(
+            "INSERT INTO sessions (id,account_id,remember,expires_at) SELECT 'test',id,true,now()+interval '1 day' FROM accounts"
+        )
+        conn.execute(
+            "INSERT INTO registrations (id,email,pending_id,password_hash,failures) VALUES (gen_random_uuid(),'pending@example.org',gen_random_uuid(),'hash',2)"
+        )
+        conn.execute("INSERT INTO login_attempts (email,count) VALUES ('test@example.org',2)")
+
+    migrate("upgrade", "head")
+    migrate("check")
+
+    with psycopg.connect(url) as conn:
+        if conn.execute(
+            "SELECT a.name, l.count, s.id FROM accounts a JOIN login_attempts l USING(email) JOIN sessions s ON s.account_id=a.id WHERE l.updated_at IS NOT NULL"
+        ).fetchone() != ("Ира", 2, "test"):
+            raise RuntimeError("При обновлении потеряны данные аккаунта")
+
+        if conn.execute(
+            "SELECT failures, target_hash FROM registrations WHERE id=target_id AND pending_id IS NOT NULL AND retry_at IS NOT NULL"
+        ).fetchone() != (2, "hash"):
+            raise RuntimeError("При обновлении потеряна ожидающая отправка")
+
+    print("0001 → head: account, session, attempts and pending delivery preserved", flush=True)
+
+
+def _image_check(image: str, container: str, password: str) -> None:
+    settings = {
+        "DATABASE_URL": f"postgresql+psycopg://postgres:{password}@127.0.0.1:5432/postgres",
+        "CODE_SECRET": secrets.token_hex(32),
+        "WEB_ORIGIN": "https://example.org",
+        "SMTP_HOST": "smtp.invalid",
+        "SMTP_USERNAME": "test",
+        "SMTP_SENDER": "mail@example.org",
+        "SMTP_PASSWORD": secrets.token_hex(24),
+    }
+    options = ["docker", "run", "--rm", "--network", f"container:{container}"]
+
+    for key in settings:
+        options.extend(["-e", key])
+
+    env = {**os.environ, **settings}
+
+    subprocess.run(
+        [*options, image, "python", "-m", "alembic", "upgrade", "head"], env=env, check=True
+    )
+
+    app = subprocess.check_output([*options, "-d", image], env=env, text=True).strip()
+
+    try:
+        port = int(docker("port", container, "8767/tcp").rsplit(":", 1)[1])
+
+        for _ in range(60):
+            client = HTTPConnection("127.0.0.1", port, timeout=2)
+
+            try:
+                client.request("GET", "/health/ready", headers={"Host": "example.org"})
+
+                if client.getresponse().status == 204:
+                    print("production container ready = 204")
+
+                    return
+            except OSError:
+                pass
+            finally:
+                client.close()
+
+            sleep(0.25)
+
+        raise TimeoutError("Образ не прошёл проверку готовности")
+    finally:
+        docker("stop", "--time", "5", app)
+
+
+def check(image: str | None) -> None:
+    password = secrets.token_hex(24)
+    container = docker(
+        "run",
+        "--rm",
+        "-d",
+        "--tmpfs",
+        "/var/lib/postgresql/data",
+        "-p",
+        "127.0.0.1::5432",
+        *(["-p", "127.0.0.1::8767"] if image else []),
+        "-e",
+        "POSTGRES_PASSWORD",
+        "postgres:17-alpine",
+        password=password,
+    )
+
+    try:
+        for _ in range(120):
+            result = subprocess.run(
+                ["docker", "exec", container, "pg_isready", "-h", "127.0.0.1", "-U", "postgres"],
+                stdout=subprocess.DEVNULL,
+            )
+
+            if result.returncode == 0:
+                break
+
+            sleep(0.25)
+        else:
+            raise TimeoutError("Не удалось запустить PostgreSQL")
+
+        port = docker("port", container, "5432/tcp").rsplit(":", 1)[1]
+        url = f"postgresql+psycopg://postgres:{password}@127.0.0.1:{port}/postgres"
+        env = {
+            **os.environ,
+            "DATABASE_URL": url,
+            "TEST_DATABASE_URL": url,
+            "TEST_DISPOSABLE_DATABASE": "1",
+        }
+
+        if image:
+            _image_check(image, container, password)
+
+            return
+
+        _migration_check(env)
+        docker("exec", container, "createdb", "-U", "postgres", "restore_check")
+        docker(
+            "exec",
+            container,
+            "pg_dump",
+            "-U",
+            "postgres",
+            "-Fc",
+            "-f",
+            "/tmp/backup.dump",
+            "postgres",
+        )
+        docker(
+            "exec",
+            container,
+            "pg_restore",
+            "-U",
+            "postgres",
+            "--exit-on-error",
+            "-d",
+            "restore_check",
+            "/tmp/backup.dump",
+        )
+
+        if (
+            docker(
+                "exec",
+                container,
+                "psql",
+                "-U",
+                "postgres",
+                "-d",
+                "restore_check",
+                "-Atc",
+                "SELECT name FROM accounts WHERE email='test@example.org'",
+            )
+            != "Ира"
+        ):
+            raise RuntimeError("Восстановление тестовых данных не подтверждено")
+
+        print("pg_dump → pg_restore: separate database and sample profile OK", flush=True)
+
+        for args in (("downgrade", "base"), ("upgrade", "head")):
+            subprocess.run(["alembic", *args], check=True, env=env)
+
+        subprocess.run(
+            [sys.executable, "-m", "pytest", "tests/integration", "--tb=short"], check=True, env=env
+        )
+    finally:
+        docker("stop", "--time", "2", container)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+
+    parser.add_argument("--image")
+    check(parser.parse_args().image)

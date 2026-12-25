@@ -1,0 +1,19 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+if [ ! -f .env ] && [ "${ENVIRONMENT:-dev}" = dev ]; then
+    umask 077
+    port=${DB_PORT:-55487}
+    password=$(python3 -c 'import secrets; print(secrets.token_hex(24))')
+    key=$(python3 -c 'import secrets; print(secrets.token_hex(32))')
+    (set -C; cat >.env <<EOF
+POSTGRES_PASSWORD=$password
+DB_PORT=$port
+DATABASE_URL=postgresql+psycopg://app:$password@127.0.0.1:$port/app
+CODE_SECRET=$key
+ENVIRONMENT=dev
+SECURE_COOKIES=false
+WEB_ORIGIN=http://127.0.0.1:8767
+EOF
+    )
+fi

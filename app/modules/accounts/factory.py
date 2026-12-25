@@ -1,0 +1,62 @@
+"""Подключение адаптеров к сервисам аккаунта."""
+
+import secrets
+from asyncio import to_thread
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import datetime
+from functools import partial
+from pathlib import Path
+
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from .application import (
+    AccessService,
+    DeliveryService,
+    MaintenanceService,
+    ProfileService,
+    RegistrationService,
+)
+from .application.ports import Mailbox
+from .infrastructure import (
+    Argon2Passwords,
+    HmacRegistrationCodes,
+    PasswordBlocklist,
+    open_transaction,
+)
+
+
+@dataclass(frozen=True, slots=True)
+class Accounts:
+    registration: RegistrationService
+    maintenance: MaintenanceService
+    access: AccessService
+    profile: ProfileService
+
+
+async def create_accounts(
+    sessions: async_sessionmaker[AsyncSession],
+    *,
+    code_secret: str,
+    password_workers: int,
+    blocklist_file: Path | None = None,
+    blocklist_sha256: str | None = None,
+    mailbox: Mailbox,
+    now: Callable[[], datetime],
+) -> Accounts:
+    transaction = partial(open_transaction, sessions)
+    passwords = Argon2Passwords(password_workers)
+    codes = HmacRegistrationCodes(code_secret)
+    dummy_hash = await passwords.hash(secrets.token_urlsafe(32))
+
+    blocked = await to_thread(PasswordBlocklist.load, blocklist_file, blocklist_sha256)
+    delivery = DeliveryService(transaction, codes, mailbox, now)
+
+    return Accounts(
+        registration=RegistrationService(
+            transaction, passwords, codes, delivery, now, blocked.contains
+        ),
+        maintenance=MaintenanceService(transaction, now),
+        access=AccessService(transaction, passwords, dummy_hash, now),
+        profile=ProfileService(transaction, now),
+    )

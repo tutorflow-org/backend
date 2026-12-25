@@ -1,0 +1,71 @@
+"""Поля HTTP-запросов, команды сервисов и публичные ответы аккаунтов."""
+
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, SecretStr, StrictBool
+
+from ..application import Login, ProfileChanges, StartRegistration
+
+
+class RegisterTutor(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    email: EmailStr
+    password: SecretStr = Field(min_length=10, max_length=128)
+    password_confirmation: SecretStr = Field(min_length=1, max_length=128)
+
+    def command(self) -> StartRegistration:
+        return StartRegistration(
+            email=self.email,
+            password=self.password.get_secret_value(),
+            confirmation=self.password_confirmation.get_secret_value(),
+        )
+
+
+class RegistrationReference(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    registration_id: UUID
+
+
+class ConfirmRegistration(RegistrationReference):
+    code: str = Field(pattern=r"^[0-9]{6}$", repr=False)
+
+
+class RegistrationView(RegistrationReference):
+    message: str = "Проверьте почту"
+    expires_in: int
+    retry_after: int
+
+
+class SignIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    email: EmailStr
+    password: SecretStr = Field(min_length=1, max_length=128)
+    remember: StrictBool = False
+
+    def command(self) -> Login:
+        return Login(self.email, self.password.get_secret_value(), self.remember)
+
+
+class SessionView(BaseModel):
+    account_id: UUID
+    remember: bool
+
+
+class UpdateProfile(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True, json_schema_extra={"minProperties": 1})
+
+    name: str | None = Field(default=None, max_length=100)
+    timezone: str | None = Field(default=None, max_length=128)
+
+    def command(self) -> ProfileChanges:
+        return ProfileChanges(**self.model_dump(exclude_unset=True))
+
+
+class ProfileView(BaseModel):
+    id: UUID
+    display_name: str
+    name: str | None
+    timezone: str | None
