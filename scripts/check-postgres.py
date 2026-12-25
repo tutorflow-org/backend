@@ -60,6 +60,7 @@ def _migration_check(env: dict[str, str]) -> None:
 def _image_check(image: str, container: str, password: str) -> None:
     settings = {
         "DATABASE_URL": f"postgresql+psycopg://postgres:{password}@127.0.0.1:5432/postgres",
+        "STUDENT_DATA_KEY": secrets.token_hex(32),
         "CODE_SECRET": secrets.token_hex(32),
         "WEB_ORIGIN": "https://example.org",
         "SMTP_HOST": "smtp.invalid",

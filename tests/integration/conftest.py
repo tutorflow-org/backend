@@ -15,8 +15,8 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from app import create_app
 from app.bootstrap import Settings
 from app.database import create_database
+from app.database.schema import metadata
 from app.modules.accounts.application.ports import DeliveryFailedError, RegistrationMail
-from app.modules.accounts.infrastructure.models import metadata
 
 
 class TestMailbox:

@@ -7,7 +7,7 @@ from uuid import UUID
 
 from ..domain import UNSET, Profile
 from .exceptions import OperationRejectedError, use_case
-from .ports import AccountRepository, ProfileRecord, TransactionFactory
+from .ports import AccountRepository, ProfileRecordForUpdate, TransactionFactory
 from .session_service import Session, get_session
 
 
@@ -31,12 +31,15 @@ class MyProfile:
 
 
 async def _get_profile(
-    accounts: AccountRepository, account_id: UUID, *, for_update: bool
+    accounts: AccountRepository, account_id: UUID, *, for_update: bool, tutor_only: bool = False
 ) -> Profile:
     record = await accounts.find_profile(account_id, for_update=for_update)
 
     if record is None:
         raise OperationRejectedError("session_required")
+
+    if tutor_only and record.role != "tutor":
+        raise OperationRejectedError("tutor_required")
 
     return Profile(account_id, record.name, record.timezone)
 
@@ -47,10 +50,14 @@ class ProfileService:
     now: Callable[[], datetime]
 
     @use_case
-    async def get_my_profile(self, token: str, *, active: bool) -> MyProfile:
+    async def get_my_profile(
+        self, token: str, *, active: bool, tutor_only: bool = False
+    ) -> MyProfile:
         async with self.transaction() as tx:
             session = await get_session(tx.sessions, token, self.now(), active=active)
-            profile = await _get_profile(tx.accounts, session.account_id, for_update=False)
+            profile = await _get_profile(
+                tx.accounts, session.account_id, for_update=False, tutor_only=tutor_only
+            )
 
             if session.is_renewed:
                 await tx.commit()
@@ -65,7 +72,7 @@ class ProfileService:
             changed = profile.update(name=changes.name, timezone=changes.timezone)
 
             await tx.accounts.save_profile(
-                changed.id, ProfileRecord(changed.name, changed.timezone)
+                changed.id, ProfileRecordForUpdate(changed.name, changed.timezone)
             )
             await tx.commit()
 

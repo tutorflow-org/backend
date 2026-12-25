@@ -34,6 +34,7 @@ class Settings(BaseSettings):
     api_port: int = Field(default=8767, ge=1, le=65535)
     smtp: SmtpSettings | None = None
     database_url: SecretStr
+    student_data_key: SecretStr | None = None
     code_secret: SecretStr = Field(min_length=32)
     web_origin: HttpUrl
     secure_cookies: bool = True

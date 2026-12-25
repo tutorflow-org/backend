@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import create_async_engine
 from sqlalchemy.pool import NullPool
 
 from app.bootstrap import get_settings
-from app.modules.accounts.infrastructure.models import metadata as target_metadata
+from app.database.schema import metadata as target_metadata
 
 
 def migrate(connection: Connection) -> None:

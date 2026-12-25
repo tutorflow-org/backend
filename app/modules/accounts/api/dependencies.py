@@ -1,8 +1,10 @@
 """Подключение сценариев аккаунта и защищённой cookie браузера."""
 
+from dataclasses import dataclass
 from typing import Annotated, cast
+from uuid import UUID
 
-from fastapi import Depends, Request, Response
+from fastapi import Depends, Header, Request, Response
 from fastapi.security import APIKeyCookie
 
 from ..application import (
@@ -61,3 +63,29 @@ RegistrationDep = Annotated[RegistrationService, Depends(registration_service)]
 AccessDep = Annotated[AccessService, Depends(access_service)]
 ProfileDep = Annotated[ProfileService, Depends(profile_service)]
 TokenDep = Annotated[str, Depends(session_token)]
+
+
+@dataclass(frozen=True, slots=True)
+class Tutor:
+    id: UUID
+    timezone: str | None
+
+
+async def current_tutor(
+    service: ProfileDep,
+    token: TokenDep,
+    request: Request,
+    response: Response,
+    active: Annotated[bool, Header(alias="X-User-Activity")] = False,
+) -> Tutor:
+    result = await service.get_my_profile(
+        token, active=active or request.method not in {"GET", "HEAD"}, tutor_only=True
+    )
+
+    if result.session.is_renewed:
+        set_cookie(request, response, result.session)
+
+    return Tutor(result.id, result.timezone)
+
+
+TutorDep = Annotated[Tutor, Depends(current_tutor)]

@@ -7,7 +7,6 @@ lazy from .adapters import (
     PasswordBlocklist,
     SmtpMailbox,
 )
-lazy from .repositories import check_storage
 lazy from .unit_of_work import transaction as open_transaction
 
 
@@ -17,6 +16,5 @@ __all__ = [
     "HmacRegistrationCodes",
     "LocalMailbox",
     "SmtpMailbox",
-    "check_storage",
     "open_transaction",
 ]

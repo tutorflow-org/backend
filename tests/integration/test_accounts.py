@@ -250,6 +250,7 @@ async def test_contract(case):
 
     ids = {op["operationId"] for item in spec["paths"].values() for op in item.values()}
 
+    assert len(ids) == sum(len(item) for item in spec["paths"].values())
     assert ids == {
         "startRegistration",
         "resendRegistrationCode",
@@ -258,6 +259,10 @@ async def test_contract(case):
         "logout",
         "getMyProfile",
         "updateMyProfile",
+        "getActionResult",
+        "createStudent",
+        "getStudent",
+        "listStudents",
     }
     assert spec["paths"][PROFILE]["patch"]["security"] == [{"SessionCookie": []}]
     assert all(path.startswith("/api/") for path in spec["paths"])
@@ -296,6 +301,7 @@ async def test_production_mail_uses_configured_smtp(case, monkeypatch):
 
     settings = Settings(
         environment="prod",
+        student_data_key=uuid4().hex + uuid4().hex,
         database_url=case.app.state.settings.database_url,
         code_secret=case.app.state.settings.code_secret,
         web_origin="https://example.com",

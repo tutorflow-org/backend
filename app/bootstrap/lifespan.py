@@ -12,7 +12,9 @@ from fastapi import FastAPI
 from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker
 
 from app.database import create_database
-from app.modules import accounts
+from app.database.operations import ActionLookup
+from app.database.schema import check_storage
+from app.modules import accounts, students
 
 from .settings import Settings
 
@@ -63,7 +65,18 @@ async def lifespan(
             now=now,
         )
 
-        await accounts.check_storage(engine)
+        key = settings.student_data_key
+
+        if key is None and not settings.is_dev:
+            raise RuntimeError("Для prod нужен отдельный STUDENT_DATA_KEY.")
+
+        student_key = key.get_secret_value() if key else None
+        app.state.students = students.create_students(
+            sessions, student_key, settings.code_secret.get_secret_value()
+        )
+        app.state.actions = ActionLookup(sessions)
+
+        await check_storage(engine)
 
 
         async def monitor() -> None:
@@ -94,5 +107,7 @@ async def lifespan(
                     retry.cancel()
                     cleanup.cancel()
         finally:
+            del app.state.students
+            del app.state.actions
             del app.state.accounts
             del app.state.engine

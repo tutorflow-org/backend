@@ -19,6 +19,7 @@ FAILURES: dict[str, tuple[int, str]] = {
     "registration_ended": (409, "Эта заявка закрыта. Войдите или начните заново."),
     "mail_unavailable": (503, "Не удалось отправить письмо. Повторите попытку."),
     "invalid_credentials": (401, "Проверьте почту и пароль."),
+    "tutor_required": (403, "Требуется аккаунт репетитора."),
     "session_required": (401, "Войдите в аккаунт."),
     "invalid_name": (422, "Укажите имя."),
     "invalid_timezone": (422, "Укажите часовой пояс из списка."),
