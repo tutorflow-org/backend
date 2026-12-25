@@ -50,6 +50,7 @@ class LessonRow(Timestamps, Base):
     series_timezone: Mapped[str | None] = mapped_column(String(128))
     status: Mapped[str] = mapped_column(String(16))
     hidden_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    student_excluded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     series_date: Mapped[date | None]
     is_exception: Mapped[bool] = mapped_column(default=False, server_default=false())
     revision: Mapped[UUID | None]

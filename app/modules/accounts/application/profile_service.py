@@ -21,6 +21,7 @@ class ProfileChanges:
 @dataclass(frozen=True, slots=True)
 class MyProfile:
     id: UUID
+    role: str
     display_name: str
     name: str | None
     timezone: str | None
@@ -28,21 +29,29 @@ class MyProfile:
 
     @classmethod
     def from_profile(cls, profile: Profile, session: Session) -> MyProfile:
-        return cls(profile.id, profile.display_name, profile.name, profile.timezone, session)
+        return cls(
+            profile.id, profile.role, profile.display_name, profile.name, profile.timezone, session
+        )
 
 
 async def _get_profile(
-    accounts: AccountRepository, account_id: UUID, *, for_update: bool, tutor_only: bool = False
+    accounts: AccountRepository,
+    account_id: UUID,
+    *,
+    for_update: bool,
+    required_role: str | None = None,
 ) -> Profile:
     record = await accounts.find_profile(account_id, for_update=for_update)
 
     if record is None:
         raise OperationRejectedError("session_required")
 
-    if tutor_only and record.role != "tutor":
-        raise OperationRejectedError("tutor_required")
+    profile = Profile(account_id, record.name, record.timezone, record.role)
 
-    return Profile(account_id, record.name, record.timezone)
+    if required_role is not None:
+        profile.require_role(required_role)
+
+    return profile
 
 
 @dataclass(frozen=True, slots=True)
@@ -56,7 +65,7 @@ class ProfileService:
         token: str,
         *,
         active: bool,
-        tutor_only: bool = False,
+        required_role: str | None = None,
         expected_account: UUID | None = None,
     ) -> MyProfile:
         async with self.transaction() as tx:
@@ -64,7 +73,7 @@ class ProfileService:
                 tx.sessions, token, self.now(), active=active, expected_account=expected_account
             )
             profile = await _get_profile(
-                tx.accounts, session.account_id, for_update=False, tutor_only=tutor_only
+                tx.accounts, session.account_id, for_update=False, required_role=required_role
             )
 
             if session.is_renewed:

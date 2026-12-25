@@ -19,7 +19,11 @@ from ..domain import (
     weekly_intervals,
 )
 from .commands import CreateLesson
-from .ports import LessonRecord, LessonRepository, Series, Slot
+from .ports import LessonRecord, LessonRepository, Series, Slot, StudentSeries
+
+
+def occurrence_id(series_id: UUID, index: int, day: date) -> UUID:
+    return uuid5(series_id, f"{index}/{day}")
 
 
 def planned(
@@ -31,8 +35,15 @@ def planned(
     index: int | None = None,
     day: date | None = None,
 ) -> LessonRecord:
+    if series:
+        assert index is not None and day is not None
+
+        lesson_id = occurrence_id(series.id, index, day)
+    else:
+        lesson_id = uuid7()
+
     return LessonRecord(
-        id=uuid5(series.id, f"{index}/{day}") if series else uuid7(),
+        id=lesson_id,
         starts_at=slot.starts_at,
         ends_at=slot.ends_at,
         student_id=student_id,
@@ -106,13 +117,13 @@ def new_occurrences(
     ]
 
 
-def expand(series: Series, through: date, zone: ZoneInfo) -> tuple[Series, list[LessonRecord]]:
-    if series.until is not None or through <= series.generated_until:
-        return series, []
-
-    days = weekly_dates(
-        series.generated_until + timedelta(days=1), through, series.days, limited=False
-    )
+def available_dates(
+    series: Series | StudentSeries,
+    first: date,
+    through: date,
+    zone: ZoneInfo,
+) -> list[date]:
+    days = weekly_dates(first, through, series.days, limited=False)
     days = [day for day in days if day not in series.excluded]
     valid = [day for day in days if local_time_exists(day, series.starts_at, zone)]
 
@@ -121,6 +132,14 @@ def expand(series: Series, through: date, zone: ZoneInfo) -> tuple[Series, list[
             "schedule_nonexistent_local_time count=%d", len(days) - len(valid)
         )
 
+    return valid
+
+
+def expand(series: Series, through: date, zone: ZoneInfo) -> tuple[Series, list[LessonRecord]]:
+    if series.until is not None or through <= series.generated_until:
+        return series, []
+
+    valid = available_dates(series, series.generated_until + timedelta(days=1), through, zone)
     lessons = new_occurrences(series, valid, zone)
 
     return replace(

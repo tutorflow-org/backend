@@ -33,9 +33,11 @@ class SqlAccounts:
 
         return Credentials(row.id, row.password_hash) if row else None
 
-    async def create_tutor(self, account_id: UUID, email: str, password_hash: str) -> None:
+    async def create_account(
+        self, account_id: UUID, email: str, password_hash: str, *, role: str
+    ) -> None:
         self.session.add(
-            AccountRow(id=account_id, email=email, password_hash=password_hash, role="tutor")
+            AccountRow(id=account_id, email=email, password_hash=password_hash, role=role)
         )
 
         await self.session.flush()
@@ -91,3 +93,14 @@ class SqlAccounts:
         await self.session.execute(
             update(AccountRow).where(AccountRow.id == account_id).values(email=email)
         )
+
+    async def list_public_names(self, ids: set[UUID]) -> list[tuple[UUID, str | None, str]]:
+        if not ids:
+            return []
+
+        query = select(AccountRow.id, AccountRow.name, AccountRow.role).where(
+            AccountRow.id.in_(ids)
+        )
+        rows = await self.session.execute(query)
+
+        return [(account_id, name, role) for account_id, name, role in rows]

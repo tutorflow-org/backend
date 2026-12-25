@@ -1,4 +1,4 @@
-"""Доставка писем регистрации в локальный Maildir или через SMTP поверх TLS."""
+"""Доставка писем аккаунта в локальный Maildir или через SMTP поверх TLS."""
 
 import asyncio
 import logging
@@ -34,7 +34,7 @@ def _registration_letter(message: RegistrationMail) -> EmailMessage:
     if message.code:
         body = f"Код подтверждения: {message.code}"
     elif message.kind == "registration":
-        body = "Войдите с прежним паролем."
+        body = "Войдите с прежним паролем или выберите «Забыли пароль?», чтобы восстановить доступ."
     else:
         body = f"{subjects[message.kind]}. Если это были не вы, обратитесь в поддержку."
 

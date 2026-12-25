@@ -2,7 +2,7 @@
 
 import secrets
 from asyncio import to_thread
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from contextlib import AsyncExitStack
 from dataclasses import dataclass
 from datetime import datetime
@@ -48,8 +48,9 @@ async def create_accounts(
     blocklist_sha256: str | None = None,
     mailbox: Mailbox,
     now: Callable[[], datetime],
+    validate_invitation: Callable[[AsyncSession, str, datetime], Awaitable[bool]] | None = None,
 ) -> Accounts:
-    transaction = partial(open_transaction, sessions)
+    transaction = partial(open_transaction, sessions, validate_invitation=validate_invitation)
     passwords = Argon2Passwords(password_workers)
 
     resources.push_async_callback(passwords.aclose)

@@ -140,8 +140,11 @@ class StudentService:
         self, repo: StudentRepository, card: StudentCard, now: datetime
     ) -> ChangePreview:
         facts = await repo.calendar.inspect(card.id, card.archived_at, now)
+        current, was_connected = await repo.connection_history(card.id)
         state = (
             asdict(card),
+            current,
+            was_connected,
             facts.has_history,
             facts.upcoming,
             facts.weekdays,
@@ -156,7 +159,7 @@ class StudentService:
             facts.weekdays,
             facts.payments,
             facts.conflicts,
-            not facts.has_history,
+            not facts.has_history and not was_connected,
         )
 
     async def preview_student_change(self, tutor_id: UUID, student_id: UUID) -> ChangePreview:
@@ -206,6 +209,9 @@ class StudentService:
             if action == "delete":
                 await tx.repository.delete(student_id)
             else:
+                if action == "archive":
+                    await tx.repository.revoke_pending(student_id, now)
+
                 if action == "archive" or with_schedule:
                     await tx.repository.calendar.change_visibility(
                         student_id, card.archived_at, now

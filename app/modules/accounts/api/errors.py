@@ -30,6 +30,12 @@ FAILURES: dict[str, ErrorDetails] = {
     "registration_ended": (409, "Эта заявка закрыта. Войдите или начните заново.", None),
     "mail_unavailable": (503, "Не удалось отправить письмо. Повторите попытку.", None),
     "invalid_credentials": (401, "Проверьте почту и пароль.", None),
+    "student_required": (403, "Требуется аккаунт ученика.", None),
+    "invitation_unavailable": (
+        409,
+        "Приглашение больше не действует. Попросите репетитора прислать новую ссылку.",
+        None,
+    ),
     "tutor_required": (403, "Требуется аккаунт репетитора.", None),
     "account_changed": (409, "Аккаунт изменился. Откройте кабинет заново.", None),
     "session_required": (401, "Войдите в аккаунт.", None),

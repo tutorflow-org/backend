@@ -34,6 +34,8 @@ class RegistrationRecord:
     id: UUID
     email: str = field(repr=False)
     password_hash: str | None = field(repr=False)
+    role: str = "tutor"
+    target_role: str | None = None
     pending_id: UUID | None = None
     target_id: UUID | None = None
     target_hash: str | None = field(default=None, repr=False)
@@ -76,7 +78,9 @@ class AccountRepository(Protocol):
 
     async def find_credentials(self, email: str) -> Credentials | None: ...
 
-    async def create_tutor(self, account_id: UUID, email: str, password_hash: str) -> None: ...
+    async def create_account(
+        self, account_id: UUID, email: str, password_hash: str, *, role: str
+    ) -> None: ...
 
     async def find_profile(self, account_id: UUID, *, for_update: bool) -> ProfileRecord | None: ...
 
@@ -90,6 +94,8 @@ class AccountRepository(Protocol):
 
 
 class RegistrationRepository(Protocol):
+    async def invitation_is_valid(self, token: str, now: datetime) -> bool: ...
+
     async def find_for_email(self, email: str) -> RegistrationRecord | None: ...
 
     async def find_for_update(self, registration_id: UUID) -> RegistrationRecord | None: ...

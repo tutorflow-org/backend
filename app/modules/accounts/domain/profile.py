@@ -1,6 +1,6 @@
-"""Правила имени, отображения профиля и часового пояса репетитора."""
+"""Правила имени, отображения профиля и часового пояса владельца."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from uuid import UUID
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -15,10 +15,15 @@ class Profile:
     id: UUID
     name: str | None = None
     timezone: str | None = None
+    role: str = "tutor"
 
     @property
     def display_name(self) -> str:
-        return self.name or "Репетитор"
+        return self.name or ("Ученик" if self.role == "student" else "Репетитор")
+
+    def require_role(self, role: str) -> None:
+        if self.role != role:
+            raise RuleViolationError("student_required" if role == "student" else "tutor_required")
 
     def update(
         self, *, name: str | None | UNSET = UNSET, timezone: str | None | UNSET = UNSET
@@ -42,4 +47,4 @@ class Profile:
             except ZoneInfoNotFoundError, ValueError:
                 raise RuleViolationError("invalid_timezone") from None
 
-        return Profile(self.id, name, timezone)
+        return replace(self, name=name, timezone=timezone)

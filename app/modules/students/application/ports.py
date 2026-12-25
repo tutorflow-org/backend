@@ -1,6 +1,6 @@
 """Данные карточек и операции в пределах кабинета одного репетитора."""
 
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -59,6 +59,10 @@ class StudentRepository(Protocol):
 
     async def update(self, card: StudentCard, fields: set[str]) -> None: ...
 
+    async def connection_history(self, student_id: UUID) -> tuple[UUID | None, bool]: ...
+
+    async def revoke_pending(self, student_id: UUID, now: datetime) -> None: ...
+
     async def delete(self, student_id: UUID) -> None: ...
 
     def add(self, card: StudentCard) -> None: ...
@@ -84,3 +88,75 @@ class UnitOfWork(Protocol):
 
 
 type TransactionFactory = Callable[[UUID], AbstractAsyncContextManager[UnitOfWork]]
+
+
+@dataclass(frozen=True, slots=True)
+class Invitation:
+    id: UUID
+    tutor_id: UUID
+    student_id: UUID
+    expires_at: datetime
+    account_id: UUID | None
+    archived: bool
+    token: str | None = field(default=None, repr=False)
+
+
+@dataclass(frozen=True, slots=True)
+class Membership:
+    tutor_id: UUID
+    student_id: UUID
+    connected_at: datetime
+    archived_at: datetime | None
+
+
+@dataclass(frozen=True, slots=True)
+class LessonSlot:
+    id: UUID
+    starts_at: datetime
+    ends_at: datetime
+    status: str
+
+
+class ConnectionRepository(Protocol):
+    async def card_is_archived(self, tutor_id: UUID, student_id: UUID) -> bool | None: ...
+
+    async def current(self, tutor_id: UUID, student_id: UUID) -> Invitation | None: ...
+
+    async def resolve(self, token: str, *, lock: bool) -> Invitation | None: ...
+
+    async def has_account(self, tutor_id: UUID, account_id: UUID) -> bool: ...
+
+    async def revoke(self, invitation_id: UUID, now: datetime) -> None: ...
+
+    def issue(self, invitation: Invitation) -> None: ...
+
+    async def connect(self, invitation: Invitation, account_id: UUID, now: datetime) -> None: ...
+
+    async def names(self, ids: set[UUID]) -> dict[UUID, str]: ...
+
+    async def memberships(self, account_id: UUID) -> list[Membership]: ...
+
+    async def lessons(
+        self, link: Membership, start: datetime, end: datetime, now: datetime
+    ) -> list[LessonSlot]: ...
+
+    async def next_lesson(self, link: Membership, now: datetime) -> LessonSlot | None: ...
+
+
+class ConnectionTransaction(Protocol):
+    @property
+    def repository(self) -> ConnectionRepository: ...
+
+    async def replay(self, key: UUID, action: str, payload: object) -> UUID | None: ...
+
+    async def commit(self, result_id: UUID) -> None: ...
+
+
+@dataclass(frozen=True, slots=True)
+class StudentAccess:
+    repository: ConnectionRepository
+    commit: Callable[[], Awaitable[None]]
+
+
+type OpenStudentAccess = Callable[[], AbstractAsyncContextManager[StudentAccess]]
+type ConnectionTransactions = Callable[[UUID], AbstractAsyncContextManager[ConnectionTransaction]]

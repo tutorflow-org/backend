@@ -1,7 +1,8 @@
 """Сборка хранилища и сервиса карточек учеников."""
 
 import hmac
-from collections.abc import Callable
+from collections.abc import AsyncIterator, Callable
+from contextlib import asynccontextmanager
 from datetime import datetime
 from uuid import UUID
 
@@ -9,9 +10,9 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.database.operations import transactions
 
-from .application import OperationRejectedError, StudentService
-from .application.ports import StudentCalendar
-from .infrastructure import PrivateFields, SqlStudents
+from .application import ConnectionService, OperationRejectedError, StudentService
+from .application.ports import StudentAccess, StudentCalendar
+from .infrastructure import ConnectionAdapters, PrivateFields, SqlConnections, SqlStudents
 
 
 def create_students(
@@ -20,7 +21,8 @@ def create_students(
     secret: str,
     now: Callable[[], datetime],
     calendar: Callable[[AsyncSession, UUID], StudentCalendar],
-) -> StudentService:
+    adapters: ConnectionAdapters,
+) -> tuple[StudentService, ConnectionService]:
     material = (
         bytes.fromhex(key)
         if key is not None
@@ -37,6 +39,27 @@ def create_students(
         return SqlStudents(session, tutor_id, private, calendar(session, tutor_id))
 
 
+    def connections(session: AsyncSession, _owner: UUID) -> SqlConnections:
+        return SqlConnections(session, private, adapters)
+
+
+    @asynccontextmanager
+    async def open_access() -> AsyncIterator[StudentAccess]:
+        async with sessions() as session:
+            yield StudentAccess(SqlConnections(session, private, adapters), session.commit)
+
+
+    connection_service = ConnectionService(
+        transactions(
+            sessions,
+            connections,
+            secret.encode(),
+            lambda: OperationRejectedError("command_conflict"),
+        ),
+        now,
+        open_access,
+    )
+
     return StudentService(
         transactions(
             sessions,
@@ -46,4 +69,4 @@ def create_students(
         ),
         now,
         secret.encode(),
-    )
+    ), connection_service

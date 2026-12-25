@@ -44,6 +44,16 @@ class Verification:
             raise WrongCodeError(self.failures + 1)
 
 
+def registration_role(*, invitation_valid: bool | None) -> str:
+    if invitation_valid is None:
+        return "tutor"
+
+    if not invitation_valid:
+        raise RuleViolationError("invitation_unavailable")
+
+    return "student"
+
+
 def registration_password(password_hash: str | None, *, account_exists: bool) -> str:
     if account_exists or password_hash is None:
         raise RuleViolationError("registration_ended")

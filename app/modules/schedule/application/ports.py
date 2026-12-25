@@ -9,6 +9,26 @@ from uuid import UUID
 
 
 @dataclass(frozen=True, slots=True)
+class StudentLesson:
+    id: UUID
+    starts_at: datetime
+    ends_at: datetime
+    status: str
+
+
+@dataclass(frozen=True, slots=True)
+class StudentSeries:
+    id: UUID
+    timezone: str
+    starts_at: time
+    days: tuple[int, ...]
+    generated_until: date
+    duration: int
+    next_index: int
+    excluded: frozenset[date]
+
+
+@dataclass(frozen=True, slots=True)
 class Slot:
     id: UUID
     starts_at: datetime

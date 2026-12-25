@@ -3,7 +3,7 @@
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import DateTime, ForeignKey, Index, String, func
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, String, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import Base, Timestamps
@@ -25,11 +25,20 @@ class AccountRow(Timestamps, Base):
 
 class RegistrationRow(Timestamps, Base):
     __tablename__ = "registrations"
+    __table_args__ = (
+        CheckConstraint("role IN ('tutor', 'student')", name="ck_registration_role"),
+        CheckConstraint(
+            "target_role IS NULL OR target_role IN ('tutor', 'student')",
+            name="ck_registration_target_role",
+        ),
+    )
 
     id: Mapped[UUID] = mapped_column(primary_key=True)
     email: Mapped[str] = mapped_column(String(320), unique=True)
     password_hash: Mapped[str | None]
     pending_id: Mapped[UUID | None]
+    role: Mapped[str] = mapped_column(String(24), server_default="tutor")
+    target_role: Mapped[str | None] = mapped_column(String(24))
     target_id: Mapped[UUID | None]
     target_hash: Mapped[str | None]
     queued_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

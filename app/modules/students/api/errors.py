@@ -9,6 +9,14 @@ from ..application import OperationRejectedError
 
 
 FAILURES: dict[str, ErrorDetails] = {
+    "invitation_unavailable": (
+        404,
+        "Приглашение больше не действует. Попросите новую ссылку.",
+        None,
+    ),
+    "connection_changed": (409, "Подключение изменилось. Проверьте карточку ещё раз.", None),
+    "already_linked": (409, "У вас уже есть подключение к этому репетитору.", None),
+    "invalid_period": (422, "Выберите период не более 100 дней.", None),
     "not_found": (404, "Запись не найдена.", None),
     "invalid_name": (422, "Укажите имя ученика.", "name"),
     "invalid_duration": (422, "Укажите от 1 до 720 целых минут.", "duration"),

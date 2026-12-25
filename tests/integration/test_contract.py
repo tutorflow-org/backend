@@ -22,6 +22,11 @@ async def test_public_api_contract(case):
     assert len(ids) == sum(len(item) for item in spec["paths"].values())
     assert ids == {
         "startRegistration",
+        "previewInvitation",
+        "acceptInvitation",
+        "getStudentConnection",
+        "changeStudentConnection",
+        "getStudentCalendar",
         "resendRegistrationCode",
         "confirmRegistration",
         "login",
@@ -87,6 +92,11 @@ async def test_public_api_contract(case):
             owner_headers = [
                 p for p in operation.get("parameters", []) if p["name"] == "X-Expected-Account"
             ]
+
+            if operation["operationId"] == "previewInvitation":
+                assert len(owner_headers) == 1 and not owner_headers[0]["required"]
+
+                continue
 
             assert len(owner_headers) == int(requires_owner), operation["operationId"]
 

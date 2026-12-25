@@ -1,6 +1,7 @@
 """Чтение карточки с расшифровкой и выборка списка без личных полей."""
 
 from dataclasses import dataclass
+from datetime import datetime
 from uuid import UUID
 
 from sqlalchemy import delete, select, update
@@ -9,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.database import utc
 
 from ..application.ports import StudentCalendar, StudentCard, StudentSummary
-from .models import StudentRow
+from .models import ConnectionRow, StudentRow
 from .private_fields import PrivateFields
 
 
@@ -63,6 +64,28 @@ class SqlStudents:
             update(StudentRow)
             .where(StudentRow.id == card.id, StudentRow.tutor_id == self.tutor_id)
             .values(**values)
+        )
+
+    async def connection_history(self, student_id: UUID) -> tuple[UUID | None, bool]:
+        rows = select(ConnectionRow.id).where(
+            ConnectionRow.student_id == student_id, ConnectionRow.tutor_id == self.tutor_id
+        )
+        current = rows.where(ConnectionRow.revoked_at.is_(None)).scalar_subquery()
+        history = rows.where(ConnectionRow.connected_at.is_not(None)).exists()
+        active_id, has_history = (await self.session.execute(select(current, history))).one()
+
+        return active_id, has_history
+
+    async def revoke_pending(self, student_id: UUID, now: datetime) -> None:
+        await self.session.execute(
+            update(ConnectionRow)
+            .where(
+                ConnectionRow.tutor_id == self.tutor_id,
+                ConnectionRow.student_id == student_id,
+                ConnectionRow.revoked_at.is_(None),
+                ConnectionRow.connected_at.is_(None),
+            )
+            .values(revoked_at=now, encrypted_token=None, token_hash=None)
         )
 
     async def delete(self, student_id: UUID) -> None:

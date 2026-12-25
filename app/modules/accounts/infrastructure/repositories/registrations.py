@@ -1,5 +1,6 @@
 """Хранение заявок и чтение незавершённых отправок."""
 
+from collections.abc import Awaitable, Callable
 from dataclasses import asdict, dataclass
 from datetime import datetime
 from uuid import UUID
@@ -18,6 +19,8 @@ def _record(row: RegistrationRow) -> RegistrationRecord:
         id=row.id,
         email=row.email,
         password_hash=row.password_hash,
+        role=row.role,
+        target_role=row.target_role,
         pending_id=row.pending_id,
         target_id=row.target_id,
         target_hash=row.target_hash,
@@ -33,6 +36,13 @@ def _record(row: RegistrationRow) -> RegistrationRecord:
 @dataclass(frozen=True, slots=True)
 class SqlRegistrations:
     session: AsyncSession
+    validate_invitation: Callable[[AsyncSession, str, datetime], Awaitable[bool]] | None = None
+
+    async def invitation_is_valid(self, token: str, now: datetime) -> bool:
+        if self.validate_invitation is None:
+            return False
+
+        return bool(await self.validate_invitation(self.session, token, now))
 
     async def find_for_email(self, email: str) -> RegistrationRecord | None:
         row = await self.session.scalar(

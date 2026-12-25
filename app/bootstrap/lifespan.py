@@ -76,6 +76,7 @@ async def lifespan(
         services = await accounts.create_accounts(
             sessions,
             code_secret=settings.code_secret.get_secret_value(),
+            validate_invitation=students.validate_invitation,
             password_workers=settings.password_workers,
             resources=resources,
             blocklist_file=settings.password_blocklist_file,
@@ -90,12 +91,18 @@ async def lifespan(
             raise RuntimeError("Для prod нужен отдельный STUDENT_DATA_KEY.")
 
         student_key = key.get_secret_value() if key else None
-        student_service = students.create_students(
+        student_service, connection_service = students.create_students(
             sessions,
             student_key,
             settings.code_secret.get_secret_value(),
             now,
             schedule.calendar_factory(finance.payment_dates),
+            students.ConnectionAdapters(
+                accounts.public_names,
+                schedule.connect_calendar,
+                schedule.student_lessons,
+                schedule.next_student_lesson,
+            ),
         )
         lesson_service = schedule.create_schedule(
             sessions,
@@ -121,6 +128,7 @@ async def lifespan(
         app.state.engine = engine
         app.state.accounts = services
         app.state.students = student_service
+        app.state.connections = connection_service
         app.state.schedule = lesson_service
         app.state.finance = finance_service
 
@@ -137,6 +145,7 @@ async def lifespan(
                     cleanup.cancel()
                     reporting.cancel()
         finally:
+            del app.state.connections
             del app.state.students
             del app.state.schedule
             del app.state.finance

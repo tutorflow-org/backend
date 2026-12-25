@@ -1,5 +1,6 @@
 """Поля HTTP-запросов, команды сервисов и публичные ответы аккаунтов."""
 
+from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, SecretStr, StrictBool
@@ -7,16 +8,22 @@ from pydantic import BaseModel, ConfigDict, EmailStr, Field, SecretStr, StrictBo
 from ..application import Login, NewPassword, ProfileChanges, StartRegistration
 
 
-class RegisterTutor(BaseModel):
+class RegistrationInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     email: EmailStr
     password: SecretStr = Field(min_length=10, max_length=128)
     password_confirmation: SecretStr = Field(min_length=1, max_length=128)
+    invitation_token: SecretStr | None = Field(
+        default=None, min_length=1, max_length=512, repr=False
+    )
 
     def command(self) -> StartRegistration:
         return StartRegistration(
             email=self.email,
+            invitation_token=self.invitation_token.get_secret_value()
+            if self.invitation_token is not None
+            else None,
             password=self.password.get_secret_value(),
             confirmation=self.password_confirmation.get_secret_value(),
         )
@@ -70,6 +77,7 @@ class ProfileView(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: UUID
+    role: Literal["tutor", "student"]
     display_name: str
     name: str | None
     timezone: str | None
