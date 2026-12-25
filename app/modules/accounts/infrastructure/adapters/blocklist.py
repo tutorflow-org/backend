@@ -19,6 +19,8 @@ class PasswordBlocklist:
 
     @classmethod
     def load(cls, path: Path | None, checksum: str | None) -> PasswordBlocklist:
+        _common()
+
         if path is None and checksum is None:
             return cls(frozenset())
 

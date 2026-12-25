@@ -1,10 +1,11 @@
 """Адаптеры Argon2 и одноразовых кодов регистрации."""
 
+import asyncio
 import hmac
 import json
+from concurrent.futures import ThreadPoolExecutor
 from uuid import UUID
 
-from anyio import CapacityLimiter, to_thread
 from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError
 
@@ -12,15 +13,20 @@ from argon2.exceptions import VerifyMismatchError
 class Argon2Passwords:
     def __init__(self, workers: int) -> None:
         self._hasher = PasswordHasher()
-        self._limit = CapacityLimiter(workers)
+        self._pool = ThreadPoolExecutor(max_workers=workers, thread_name_prefix="password")
+
+    async def aclose(self) -> None:
+        await asyncio.to_thread(self._pool.shutdown, wait=True, cancel_futures=True)
 
     async def hash(self, password: str) -> str:
-        return await to_thread.run_sync(self._hasher.hash, password, limiter=self._limit)
+        return await asyncio.get_running_loop().run_in_executor(
+            self._pool, self._hasher.hash, password
+        )
 
     async def matches(self, stored: str, password: str) -> bool:
         try:
-            return await to_thread.run_sync(
-                self._hasher.verify, stored, password, limiter=self._limit
+            return await asyncio.get_running_loop().run_in_executor(
+                self._pool, self._hasher.verify, stored, password
             )
         except VerifyMismatchError:
             return False

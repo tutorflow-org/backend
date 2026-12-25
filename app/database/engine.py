@@ -14,6 +14,10 @@ def create_database(settings: Settings) -> AsyncEngine:
 
     return create_async_engine(
         url,
+        connect_args={
+            "connect_timeout": 5,
+            "options": "-c lock_timeout=3000 -c statement_timeout=10000",
+        },
         pool_size=settings.db_pool_size,
         max_overflow=0,
         pool_timeout=settings.db_pool_timeout,
