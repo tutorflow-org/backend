@@ -7,6 +7,7 @@ import pytest
 from app.modules.schedule.domain import Interval, InvalidLessonError, complete, requires_mark
 
 
+@pytest.mark.br(id="BR-016")
 def test_cross_midnight_and_exact_end():
     slot = Interval.plan(datetime.fromisoformat("2026-12-01T23:59+07:00"), 37, 0)
 
@@ -20,8 +21,17 @@ def test_cross_midnight_and_exact_end():
 
 
 @pytest.mark.parametrize(
-    ("duration", "price"), [(0, 100), (721, 0), (60, -1), (60, 1000000), (60, None)]
+    ("duration", "price", "expected"),
+    [
+        (0, 100, "invalid_duration"),
+        (721, 0, "invalid_duration"),
+        (60, -1, "invalid_price"),
+        (60, 1000000, "invalid_price"),
+        (60, None, "invalid_price"),
+    ],
+    ids=["zero-length", "over-twelve-hours", "negative-price", "price-limit", "missing-price"],
 )
-def test_lesson_always_requires_valid_terms(duration, price):
-    with pytest.raises(InvalidLessonError):
+@pytest.mark.br(id="BR-009")
+def test_lesson_always_requires_valid_terms(duration, price, expected):
+    with pytest.raises(InvalidLessonError, match=f"^{expected}$"):
         Interval.plan(datetime(2026, 1, 1, tzinfo=UTC), duration, price)

@@ -1,20 +1,36 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")/.."
+unset TEST_DATABASE_URL TEST_DISPOSABLE_DATABASE
+
+usage() {
+    echo 'Usage: ./scripts/verify commit|push|full|rules|rule BR-NNN|profile'
+}
+
 case "${1:-}" in
+    help|-h|--help) usage; exit 0 ;;
+    rule)
+        test "$#" -eq 2 || { usage >&2; exit 2; }
+        exec uv run --locked pytest --rule "$2" -m 'not postgres' ;;
+    rules) exec uv run --locked pytest --collect-only --rule-map -qq ;;
+    profile)
+        mkdir -p .local/reports
+        exec uv run --locked python -m profiling.tracing -o .local/reports/style.prof -m scripts.style.format_python check ;;
     commit|push|full) ;;
-    *) echo "Usage: scripts/verify commit|push|full" >&2; exit 2 ;;
+    *) usage >&2; exit 2 ;;
 esac
-unset TEST_DATABASE_URL
-uv run --locked python scripts/format-python.py check
+uv run --locked python -m scripts.style.format_python check
 uv run --locked ruff check .
-uv run --locked python -m unittest discover -s scripts -p 'test_*.py'
-if [ "$1" = commit ]; then
-    uv run --locked pytest tests/unit
-    exit 0
-fi
-uv run --locked pytest -m 'not postgres' --tb=short
-if [ "$1" = full ]; then
-    uv run --locked --group full pyright
-    uv run --locked --group full python scripts/check-postgres.py
-fi
+case "$1" in
+    commit) exec uv run --locked pytest tests/unit tests/tooling ;;
+    push) exec uv run --locked pytest -m 'not postgres' ;;
+    full)
+        reports=.local/reports
+        mkdir -p "$reports"
+        uv run --locked --group full pyright
+        uv run --locked --group full coverage run -m pytest tests/unit tests/tooling --junitxml "$reports/unit.xml" --durations=5
+        uv run --locked --group full python -m scripts.checks.postgres --reports "$reports"
+        uv run --locked --group full coverage json -o "$reports/coverage.json"
+        uv run --locked python -m scripts.checks.report "$reports"
+        ;;
+esac

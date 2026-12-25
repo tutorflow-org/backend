@@ -1,7 +1,6 @@
 """Владение пулом, изоляция параллельной работы и освобождение соединений."""
 
 import asyncio
-import os
 from uuid import uuid4
 
 import pytest
@@ -42,9 +41,6 @@ async def test_failed_startup_closes_only_owned_engine(case, monkeypatch):
 
 
 @pytest.mark.postgres
-@pytest.mark.skipif(
-    not os.environ.get("TEST_DATABASE_URL"), reason="Для этой проверки нужна PostgreSQL"
-)
 async def test_concurrent_work_releases_connections_on_cancellation(case):
     engine = case.engine
     pool = engine.pool

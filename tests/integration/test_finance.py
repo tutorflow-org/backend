@@ -18,6 +18,9 @@ async def plan(case, student_id, starts_at="2027-01-12T17:00:00+07:00", price=15
     return "/api/lessons/" + response.json()["id"]
 
 
+@pytest.mark.br(id="BR-003")
+@pytest.mark.br(id="BR-014")
+@pytest.mark.br(id="BR-064")
 async def test_first_lesson_through_login_and_finance(case):
     await case.register()
 
@@ -65,6 +68,9 @@ async def test_first_lesson_through_login_and_finance(case):
     assert (await case.command(path + "/mark-paid")).status_code == 404
 
 
+@pytest.mark.br(id="BR-052")
+@pytest.mark.br(id="BR-057")
+@pytest.mark.br(id="BR-064")
 async def test_prepaid_correction_and_stale_clear(case):
     case.clock.value = datetime(2026, 12, 31, 20, tzinfo=UTC)
 
@@ -126,6 +132,8 @@ async def test_prepaid_correction_and_stale_clear(case):
 
 
 @pytest.mark.postgres
+@pytest.mark.br(id="BR-014")
+@pytest.mark.br(id="BR-056")
 async def test_concurrent_payment_and_result(case):
     await case.register()
 

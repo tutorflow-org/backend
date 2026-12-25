@@ -3,7 +3,7 @@
 import ast
 import unittest
 
-from python_style import format_source, module_description_error
+from scripts.style.python_style import format_source, module_description_error
 
 
 class PythonStyleTest(unittest.TestCase):
@@ -128,14 +128,11 @@ class PythonStyleTest(unittest.TestCase):
         self.assertIn("return 1\n\n    def second", formatted)
 
     def test_complete_pipeline_is_idempotent_and_preserves_behavior(self):
-        import runpy
         import tempfile
         from pathlib import Path
-        from unittest.mock import patch
 
+        from scripts.style.format_python import canonical_sources
 
-        pipeline = runpy.run_path(str(Path(__file__).with_name("format-python.py")))
-        canonical_sources = pipeline["canonical_sources"]
 
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
@@ -148,11 +145,9 @@ class PythonStyleTest(unittest.TestCase):
                 '        value = "# строка" # комментарий\n        return value\n'
             )
 
-            with patch.dict(canonical_sources.__globals__, ROOT=root):
-                formatted = canonical_sources([source])[source]
+            formatted = canonical_sources({source: source.read_text()}, root)[source]
 
-                source.write_text(formatted)
-                self.assertEqual(canonical_sources([source])[source], formatted)
+            self.assertEqual(canonical_sources({source: formatted}, root)[source], formatted)
 
             namespace = {}
 

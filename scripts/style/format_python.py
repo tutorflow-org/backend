@@ -5,12 +5,12 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from python_style import format_source, module_description_error
+from .python_style import format_source, module_description_error
 
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 RUFF = ["ruff"]
-CONFIG = str(ROOT / "ruff.toml")
+CONFIG = str(ROOT / "pyproject.toml")
 
 
 def python_files():
@@ -33,16 +33,16 @@ def run_ruff(arguments):
         raise RuntimeError(result.stdout + result.stderr)
 
 
-def canonical_sources(files):
+def canonical_sources(sources, root=ROOT):
     with tempfile.TemporaryDirectory(prefix="python-style-") as temporary:
         temporary_root = Path(temporary)
         copies = {}
 
-        for path in files:
-            target = temporary_root / path.relative_to(ROOT)
+        for path, source in sources.items():
+            target = temporary_root / path.relative_to(root)
 
             target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_text(path.read_text(encoding="utf-8"), encoding="utf-8")
+            target.write_text(source, encoding="utf-8")
 
             copies[path] = target
 
@@ -73,10 +73,10 @@ def main():
     else:
         files = python_files()
 
+    sources = {path: path.read_text(encoding="utf-8") for path in files}
     invalid = []
 
-    for path in files:
-        source = path.read_text(encoding="utf-8")
+    for path, source in sources.items():
         description_error = module_description_error(source)
 
         if description_error:
@@ -87,8 +87,8 @@ def main():
 
         return 1
 
-    formatted = canonical_sources(files)
-    changed = [path for path in files if path.read_text(encoding="utf-8") != formatted[path]]
+    formatted = canonical_sources(sources)
+    changed = [path for path in files if sources[path] != formatted[path]]
 
     if args.mode in {"write", "revision"}:
         for path in changed:

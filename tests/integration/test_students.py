@@ -10,6 +10,8 @@ from app.modules.accounts.infrastructure.models import AccountRow
 from app.modules.students.infrastructure.models import StudentRow
 
 
+@pytest.mark.br(id="BR-008")
+@pytest.mark.br(id="BR-056")
 async def test_student_ownership_and_replay(case):
     client = case.client
     key = str(uuid4())
@@ -86,6 +88,7 @@ async def test_student_ownership_and_replay(case):
 
 
 @pytest.mark.postgres
+@pytest.mark.br(id="BR-056")
 async def test_concurrent_student_creation_has_one_result(case):
     await case.register()
 
@@ -103,6 +106,8 @@ async def test_concurrent_student_creation_has_one_result(case):
     assert len((await case.client.get("/api/students")).json()) == 1
 
 
+@pytest.mark.br(id="BR-008")
+@pytest.mark.br(id="BR-056")
 async def test_invalid_terms_do_not_consume_request_key(case):
     await case.register()
 

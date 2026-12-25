@@ -109,8 +109,19 @@ async def _new_command(request):
 
 
 @pytest.fixture
-async def case():
-    url = os.environ.get("TEST_DATABASE_URL", "sqlite+aiosqlite://")
+async def case(request):
+    url = os.environ.get("TEST_DATABASE_URL")
+
+    if url and (
+        os.environ.get("TEST_DISPOSABLE_DATABASE") != "1"
+        or not url.startswith("postgresql+psycopg://")
+    ):
+        pytest.fail("Для интеграционных тестов нужна одноразовая PostgreSQL.")
+
+    if not url and request.node.get_closest_marker("postgres"):
+        pytest.skip("Запустите ./scripts/verify full для одноразовой PostgreSQL.")
+
+    url = url or "sqlite+aiosqlite://"
     settings = Settings(
         database_url=SecretStr(url),
         code_secret=SecretStr(secrets.token_hex(32)),

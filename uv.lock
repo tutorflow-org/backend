@@ -141,6 +141,7 @@ dev = [
 ]
 full = [
     { name = "alembic" },
+    { name = "coverage" },
     { name = "psycopg", extra = ["binary"] },
     { name = "pyright" },
 ]
@@ -179,6 +180,7 @@ dev = [
 ]
 full = [
     { name = "alembic", specifier = ">=1.15,<2" },
+    { name = "coverage", specifier = ">=7.14,<8" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.2,<4" },
     { name = "pyright" },
 ]

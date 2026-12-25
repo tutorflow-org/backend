@@ -12,6 +12,8 @@ from app.modules.accounts.infrastructure.models import AccountRow, RegistrationR
 from app.modules.accounts.infrastructure.repositories import SqlSessions
 
 
+@pytest.mark.br(id="BR-006")
+@pytest.mark.br(id="BR-056")
 async def test_failure_after_insert_restores_registration(case, monkeypatch):
     payload = await case.start()
 
@@ -40,7 +42,7 @@ async def test_failure_after_insert_restores_registration(case, monkeypatch):
     assert retry.status_code == 201
 
 
-@pytest.mark.parametrize("explicit", [False, True])
+@pytest.mark.parametrize("explicit", [False, True], ids=["implicit", "explicit"])
 async def test_uncommitted_work_is_rolled_back(case, explicit):
     sessions = async_sessionmaker(case.engine)
 
@@ -54,6 +56,7 @@ async def test_uncommitted_work_is_rolled_back(case, explicit):
         assert await tx.accounts.find_credentials(case.email) is None
 
 
+@pytest.mark.br(id="BR-048")
 async def test_invalid_profile_does_not_extend_session(case):
     created = await case.register()
     query = select(SessionRow.expires_at).where(

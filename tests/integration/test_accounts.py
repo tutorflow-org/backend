@@ -1,14 +1,12 @@
 """Проверки API аккаунтов с тестовой почтой и хешированием паролей Argon2."""
 
 import asyncio
-import os
 from datetime import timedelta
 from unittest.mock import patch
 from uuid import UUID, uuid4
 
 import pytest
 from httpx import ASGITransport, AsyncClient
-from openapi_spec_validator import validate
 from sqlalchemy import func, select
 
 from app import create_app
@@ -23,11 +21,14 @@ LOGOUT = "/api/sessions/current"
 RESEND = "/api/registrations/resend"
 
 
-async def test_register_edit_login_logout(case):
+@pytest.mark.br(id="BR-006")
+@pytest.mark.br(id="BR-055")
+async def test_registration_requires_email_confirmation_and_remembers_owner(case):
     client = case.client
     data = await case.start()
 
     assert (await client.get(PROFILE)).status_code == 401
+    assert (await client.post(LOGIN, json=case.login())).status_code == 401
 
     created = await client.post(CONFIRM, json=data)
 
@@ -49,6 +50,13 @@ async def test_register_edit_login_logout(case):
     assert case.email not in profile.text
     assert "set-cookie" not in profile.headers
 
+
+@pytest.mark.br(id="BR-052")
+@pytest.mark.br(id="BR-056")
+async def test_profile_changes_preserve_omitted_fields_and_reject_invalid_updates(case):
+    await case.register()
+
+    client = case.client
     saved = await client.patch(PROFILE, json={"name": "  Даша ", "timezone": "Europe/Moscow"})
 
     assert "Max-Age=2592000" in saved.headers["set-cookie"]
@@ -62,6 +70,12 @@ async def test_register_edit_login_logout(case):
     assert (await client.patch(PROFILE, json={"name": "А", "timezone": "wrong"})).status_code == 422
     assert (await client.get(PROFILE)).json()["name"] == "Даша"
 
+
+@pytest.mark.br(id="BR-006")
+@pytest.mark.br(id="BR-048")
+async def test_logout_revokes_old_cookie_and_password_starts_browser_session(case):
+    account = await case.register()
+    client = case.client
     old = client.cookies["session"]
 
     assert (await client.delete(LOGOUT)).status_code == 204
@@ -78,10 +92,12 @@ async def test_register_edit_login_logout(case):
 
     profile = await client.get(PROFILE, headers={"X-User-Activity": "true"})
 
-    assert profile.json()["display_name"] == "Даша"
+    assert profile.json()["id"] == account.json()["account_id"]
     assert "set-cookie" not in profile.headers
 
 
+@pytest.mark.br(id="BR-001")
+@pytest.mark.br(id="BR-006")
 async def test_known_email_and_private_data(case):
     created = await case.register()
     token = case.client.cookies["session"]
@@ -115,6 +131,7 @@ async def test_known_email_and_private_data(case):
     assert login.json()["account_id"] == created.json()["account_id"]
 
 
+@pytest.mark.br(id="BR-005")
 async def test_code_limit_replacement_and_no_replay(case):
     data = await case.start()
     key = {"registration_id": data["registration_id"]}
@@ -140,6 +157,7 @@ async def test_code_limit_replacement_and_no_replay(case):
     assert (await case.client.post(CONFIRM, json={**key, "code": fresh})).status_code == 409
 
 
+@pytest.mark.br(id="BR-005")
 async def test_failed_resend_preserves_previous_code(case):
     data = await case.start()
     case.clock.value += timedelta(minutes=2)
@@ -150,6 +168,7 @@ async def test_failed_resend_preserves_previous_code(case):
     assert (await case.client.post(CONFIRM, json=data)).status_code == 201
 
 
+@pytest.mark.br(id="BR-005")
 async def test_expired_code_and_restarted_registration(case):
     data = await case.start()
     case.clock.value += timedelta(minutes=10)
@@ -163,6 +182,7 @@ async def test_expired_code_and_restarted_registration(case):
     assert (await case.client.post(CONFIRM, json=replacement)).status_code == 201
 
 
+@pytest.mark.br(id="BR-001")
 async def test_profile_owner_cannot_be_chosen(case):
     await case.register()
 
@@ -189,15 +209,19 @@ async def test_profile_owner_cannot_be_chosen(case):
     assert (await case.client.post("/_review/inbox", json={})).status_code == 404
 
 
-async def test_password_checks_and_safe_errors(case):
-    data = case.signup()
-    data["password_confirmation"] = "другая строка"
+@pytest.mark.parametrize(
+    "change",
+    [{"password_confirmation": "другая строка"}, {"role": "student"}],
+    ids=["mismatch", "forged-role"],
+)
+@pytest.mark.br(id="BR-001")
+@pytest.mark.br(id="BR-053")
+async def test_invalid_registration_has_no_side_effects_or_secret_echo(case, change):
+    error = await case.client.post("/api/registrations", json=case.signup() | change)
 
-    for extra in ({}, {"role": "student"}):
-        error = await case.client.post("/api/registrations", json={**data, **extra})
-
-        assert error.status_code == 422
-        assert case.password not in error.text and case.email not in error.text
+    assert error.status_code == 422
+    assert case.password not in error.text and case.email not in error.text
+    assert not case.mail.letters
 
     async with case.engine.connect() as connection:
         assert (
@@ -208,6 +232,7 @@ async def test_password_checks_and_safe_errors(case):
         )
 
 
+@pytest.mark.br(id="BR-048")
 async def test_session_time_only_moves_on_activity(case):
     await case.register()
 
@@ -226,6 +251,7 @@ async def test_session_time_only_moves_on_activity(case):
     assert (await case.client.get(PROFILE)).status_code == 401
 
 
+@pytest.mark.br(id="BR-048")
 async def test_login_pause(case):
     await case.register()
     await case.client.delete(LOGOUT)
@@ -243,45 +269,9 @@ async def test_login_pause(case):
     assert (await case.client.post(LOGIN, json=case.login(remember=True))).status_code == 200
 
 
-async def test_contract(case):
-    spec = case.app.openapi()
-
-    validate(spec)
-
-    ids = {op["operationId"] for item in spec["paths"].values() for op in item.values()}
-
-    assert len(ids) == sum(len(item) for item in spec["paths"].values())
-    assert ids == {
-        "startRegistration",
-        "resendRegistrationCode",
-        "confirmRegistration",
-        "login",
-        "logout",
-        "getMyProfile",
-        "updateMyProfile",
-        "getActionResult",
-        "createStudent",
-        "getStudent",
-        "listStudents",
-        "createLesson",
-        "getLesson",
-        "listLessons",
-        "completeLesson",
-        "markLessonPaid",
-        "clearLessonPayment",
-        "changePaymentDate",
-        "listPaidLessons",
-        "listOutstandingLessons",
-    }
-    assert spec["paths"][PROFILE]["patch"]["security"] == [{"SessionCookie": []}]
-    assert all(path.startswith("/api/") for path in spec["paths"])
-    assert (await case.client.get("/health/ready")).status_code == 204
-
-
 @pytest.mark.postgres
-@pytest.mark.skipif(
-    not os.environ.get("TEST_DATABASE_URL"), reason="Для этой проверки нужна PostgreSQL"
-)
+@pytest.mark.br(id="BR-006")
+@pytest.mark.br(id="BR-056")
 async def test_concurrent_confirmation_creates_exactly_one_session(case):
     assert case.engine.dialect.name == "postgresql"
 
@@ -360,3 +350,20 @@ async def test_production_mail_uses_configured_smtp(case, monkeypatch):
             assert connection.send_message.call_count == 3
             assert recovered["Message-ID"] == interrupted["Message-ID"]
             assert recovered.get_content() == interrupted.get_content()
+
+
+@pytest.mark.parametrize("operation", ["/api/registrations", LOGIN], ids=["register", "login"])
+@pytest.mark.br(id="BR-006")
+async def test_email_and_password_are_required(case, operation):
+    payload = case.signup() if operation == "/api/registrations" else case.login()
+
+    for field in ("email", "password"):
+        response = await case.client.post(
+            operation, json={k: v for k, v in payload.items() if k != field}
+        )
+
+        assert response.status_code == 422
+        assert field in response.json()["fields"]
+
+    assert not case.mail.letters
+    assert "session" not in case.client.cookies

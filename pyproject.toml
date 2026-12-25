@@ -1,33 +1,39 @@
 [project]
 name = "backend"
 version = "0.2.0"
+description = "HTTP API для индивидуальных занятий с репетитором"
+readme = "README.md"
 requires-python = ">=3.15,<3.16"
 dependencies = [
-  "fastapi==0.168.4",
-  "pydantic[email]==2.14.4",
-  "pydantic-settings>=2,<3",
-  "uvicorn>=0.35,<1",
-  "sqlalchemy[asyncio]==2.1.10",
-  "argon2-cffi>=25,<26",
-  "tzdata",
-  "zxcvbn>=4.5,<5",
-  "limits>=5,<7",
-  "cryptography>=46",
+    "argon2-cffi>=25,<26",
+    "cryptography>=46",
+    "fastapi==0.168.4",
+    "limits>=5,<7",
+    "pydantic-settings>=2,<3",
+    "pydantic[email]==2.14.4",
+    "sqlalchemy[asyncio]==2.1.10",
+    "tzdata",
+    "uvicorn>=0.35,<1",
+    "zxcvbn>=4.5,<5",
 ]
 
 [dependency-groups]
 dev = [
-  "httpx==0.29.0",
-  "pytest>=9,<10",
-  "pytest-asyncio>=1,<2",
-  "pre-commit>=4.7.0",
-  "ruff==0.17.8",
-  "aiosqlite>=0.21",
-  "openapi-spec-validator==0.9.0",
-  "grimp>=3.21,<4",
+    "aiosqlite>=0.21",
+    "grimp>=3.21,<4",
+    "httpx==0.29.0",
+    "openapi-spec-validator==0.9.0",
+    "pre-commit>=4.7.0",
+    "pytest-asyncio>=1,<2",
+    "pytest>=9,<10",
+    "ruff==0.17.8",
 ]
 postgres = ["alembic>=1.15,<2", "psycopg[binary]>=3.2,<4"]
-full = ["pyright", {include-group = "postgres"}]
+full = [
+    "coverage>=7.14,<8",
+    "pyright",
+    {include-group = "postgres"},
+]
 mutation = [
     "mutmut>=3.10.0",
 ]
@@ -35,15 +41,53 @@ mutation = [
 [tool.uv]
 package = false
 
-[tool.pytest.ini_options]
-asyncio_mode = "auto"
-asyncio_default_fixture_loop_scope = "function"
+[tool.pytest]
+minversion = "9.0"
 testpaths = ["tests"]
 pythonpath = ["."]
-addopts = "-q"
-markers = ["postgres: требует отдельной PostgreSQL"]
+addopts = ["-q", "--tb=short"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+strict = true
+markers = [
+    "postgres: requires a disposable PostgreSQL instance",
+    "br(id): business rule in the pinned specification",
+]
+
+[tool.coverage.run]
+branch = true
+source = ["app"]
+data_file = ".local/reports/.coverage"
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true
+precision = 1
+
+[tool.pyright]
+include = ["app"]
+typeCheckingMode = "strict"
+pythonVersion = "3.15"
+venvPath = "."
+venv = ".venv"
+
+[tool.ruff]
+target-version = "py315"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I", "UP", "B", "N", "ASYNC", "RUF100", "RET"]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+line-ending = "lf"
+
+[tool.ruff.lint.isort]
+known-first-party = ["app", "scripts", "tests"]
+lines-after-imports = 2
 
 [tool.mutmut]
 source_paths = ["app"]
 only_mutate = ["app/modules/accounts/domain/registration.py"]
-pytest_add_cli_args_test_selection = ["tests/unit/test_domain.py"]
+pytest_add_cli_args_test_selection = ["tests/unit/test_account_rules.py"]
