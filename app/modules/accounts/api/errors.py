@@ -9,6 +9,7 @@ from ..application import OperationRejectedError
 
 
 FAILURES: dict[str, tuple[int, str]] = {
+    "not_found": (404, "Запись не найдена."),
     "password_mismatch": (422, "Пароли не совпадают."),
     "weak_password": (422, "Выберите менее распространённый пароль длиной от 10 до 128 символов."),
     "invalid_code": (422, "Проверьте код из письма."),

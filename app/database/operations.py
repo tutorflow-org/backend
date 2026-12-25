@@ -4,16 +4,13 @@ import hashlib
 import hmac
 import json
 from collections.abc import AsyncGenerator, Callable
-from contextlib import asynccontextmanager
+from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from dataclasses import dataclass, field
 from uuid import UUID
 
 from sqlalchemy import ForeignKey, String, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.orm import Mapped, mapped_column
-
-from app.core import Transaction, UnitOfWork
-from app.core.rules import RuleError
 
 from .models import Base, Timestamps
 
@@ -31,10 +28,11 @@ class ReceiptRow(Timestamps, Base):
 
 @dataclass(slots=True)
 class SqlOperation[R]:
-    data: R
+    repository: R
     session: AsyncSession
     tutor_id: UUID
     secret: bytes = field(repr=False)
+    conflict: Callable[[], Exception]
     pending: ReceiptRow | None = None
 
     async def replay(self, key: UUID, action: str, payload: object) -> UUID | None:
@@ -50,7 +48,7 @@ class SqlOperation[R]:
 
         if row is not None:
             if row.action != action or not hmac.compare_digest(row.fingerprint, digest):
-                raise RuleError("command_conflict")
+                raise self.conflict()
 
             return row.result_id
 
@@ -74,29 +72,18 @@ def transactions[R](
     sessions: async_sessionmaker[AsyncSession],
     repository: Callable[[AsyncSession, UUID], R],
     secret: bytes,
-) -> Transaction[R]:
+    conflict: Callable[[], Exception],
+) -> Callable[[UUID], AbstractAsyncContextManager[SqlOperation[R]]]:
     @asynccontextmanager
-    async def open_operation(tutor_id: UUID) -> AsyncGenerator[UnitOfWork[R]]:
+    async def open_operation(tutor_id: UUID) -> AsyncGenerator[SqlOperation[R]]:
         async with sessions() as session:
             try:
-                yield SqlOperation(repository(session, tutor_id), session, tutor_id, secret)
+                yield SqlOperation(
+                    repository(session, tutor_id), session, tutor_id, secret, conflict
+                )
             finally:
                 if session.in_transaction():
                     await session.rollback()
 
 
     return open_operation
-
-
-@dataclass(frozen=True, slots=True)
-class ActionLookup:
-    sessions: async_sessionmaker[AsyncSession]
-
-    async def get_result(self, tutor_id: UUID, key: UUID) -> ReceiptRow:
-        async with self.sessions() as session:
-            receipt = await session.get(ReceiptRow, (tutor_id, key))
-
-            if receipt is None:
-                raise RuleError("not_found")
-
-            return receipt

@@ -1,23 +1,18 @@
 """Маршруты карточек учеников репетитора."""
 
-from typing import Annotated, cast
+from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Query
 
 from app.api.commands import CommandKey
 from app.api.errors import response_spec
 from app.modules.accounts import TutorDep
 
-from ..application import StudentService
+from .dependencies import StudentDep
 from .schemas import StudentInput, StudentItem, StudentView
 
 
-async def student_service(request: Request) -> StudentService:
-    return cast(StudentService, request.app.state.students)
-
-
-Students = Annotated[StudentService, Depends(student_service)]
 router = APIRouter(prefix="/students", tags=["Ученики"])
 
 
@@ -29,7 +24,7 @@ router = APIRouter(prefix="/students", tags=["Ученики"])
     summary="Добавить ученика",
 )
 async def create_student(
-    body: StudentInput, key: CommandKey, tutor: TutorDep, service: Students
+    body: StudentInput, key: CommandKey, tutor: TutorDep, service: StudentDep
 ) -> StudentView:
     return StudentView.model_validate(await service.create_student(tutor.id, key, body.command()))
 
@@ -42,14 +37,13 @@ async def create_student(
 )
 async def list_students(
     tutor: TutorDep,
-    service: Students,
+    service: StudentDep,
     offset: Annotated[int, Query(ge=0)] = 0,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
 ) -> list[StudentItem]:
-    return [
-        StudentItem.model_validate(row)
-        for row in await service.list_students(tutor.id, offset, limit)
-    ]
+    rows = await service.list_students(tutor.id, offset, limit)
+
+    return [StudentItem.model_validate(row) for row in rows]
 
 
 @router.get(
@@ -58,5 +52,5 @@ async def list_students(
     responses=response_spec(401, 403, 404, 422),
     summary="Открыть карточку ученика",
 )
-async def get_student(student_id: UUID, tutor: TutorDep, service: Students) -> StudentView:
+async def get_student(student_id: UUID, tutor: TutorDep, service: StudentDep) -> StudentView:
     return StudentView.model_validate(await service.get_student(tutor.id, student_id))

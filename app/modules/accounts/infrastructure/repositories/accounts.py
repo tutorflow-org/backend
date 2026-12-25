@@ -6,7 +6,7 @@ from uuid import UUID
 from sqlalchemy import delete, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.database import utc
+from app.database import ReceiptRow, utc
 
 from ...application.ports import AttemptRecord, Credentials, ProfileRecord, ProfileRecordForUpdate
 from ..models import AccountRow, LoginAttemptRow
@@ -15,6 +15,11 @@ from ..models import AccountRow, LoginAttemptRow
 @dataclass(frozen=True, slots=True)
 class SqlAccounts:
     session: AsyncSession
+
+    async def find_action(self, account_id: UUID, key: UUID) -> tuple[str, UUID] | None:
+        row = await self.session.get(ReceiptRow, (account_id, key))
+
+        return (row.action, row.result_id) if row else None
 
     async def lock_email(self, email: str) -> None:
         if self.session.get_bind().dialect.name == "postgresql":

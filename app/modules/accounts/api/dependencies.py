@@ -89,3 +89,13 @@ async def current_tutor(
 
 
 TutorDep = Annotated[Tutor, Depends(current_tutor)]
+
+
+def clear_cookie(request: Request, response: Response) -> None:
+    response.delete_cookie(
+        COOKIE_NAME,
+        path="/",
+        httponly=True,
+        secure=request.app.state.settings.secure_cookies,
+        samesite="strict",
+    )

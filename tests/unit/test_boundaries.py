@@ -1,23 +1,32 @@
 """Проверка состава и разрешённых прямых зависимостей каждого слоя."""
 
+import ast
 import sys
 from pathlib import Path
 
 import grimp
 
 
-MODULES = {"accounts": {"argon2", "anyio", "zxcvbn"}, "students": {"cryptography"}}
+MODULES = {
+    "accounts": {"argon2", "anyio", "zxcvbn"},
+    "students": {"cryptography"},
+    "schedule": set(),
+}
 
 
 def test_layer_dependencies():
+    assert {
+        path.name for path in Path("app/modules").iterdir() if (path / "__init__.py").is_file()
+    } == set(MODULES)
+
     packages = [f"app.modules.{name}" for name in MODULES]
     graph = grimp.build_graph("app", *packages, include_external_packages=True, cache_dir=None)
 
     for name, adapters in MODULES.items():
         module = f"app.modules.{name}"
         allowed = {
-            "domain": {"app.core.rules"},
-            "application": {f"{module}.domain", "app.core", "app.core.rules"},
+            "domain": set(),
+            "application": {f"{module}.domain"},
             "application.ports": set(),
             "infrastructure": {
                 f"{module}.application.ports",
@@ -47,6 +56,20 @@ def test_layer_dependencies():
             forbidden = imports - sys.stdlib_module_names - permitted
 
             assert not forbidden, (package, forbidden)
+
+        for route in Path("app/modules", name, "api").glob("*_routes.py"):
+            imports = graph.find_modules_directly_imported_by(".".join(route.with_suffix("").parts))
+
+            assert not ({f"{module}.factory", f"{module}.infrastructure"} & imports)
+
+            for node in ast.walk(ast.parse(route.read_text())):
+                if isinstance(node, ast.Attribute):
+                    assert node.attr != "state", route
+
+                if isinstance(node, ast.ClassDef):
+                    assert not any(
+                        isinstance(base, ast.Name) and base.id == "BaseModel" for base in node.bases
+                    ), route
 
         exports = graph.find_modules_directly_imported_by(f"{module}.application")
 

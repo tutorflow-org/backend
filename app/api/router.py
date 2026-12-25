@@ -2,13 +2,12 @@
 
 from fastapi import APIRouter
 
-from app.modules import accounts, students
-
-from .commands import router as actions_router
+from app.modules import accounts, schedule, students
 
 
 api = APIRouter(prefix="/api")
 
 api.include_router(accounts.router)
-api.include_router(actions_router)
+
 api.include_router(students.router)
+api.include_router(schedule.router)

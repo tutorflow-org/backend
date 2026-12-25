@@ -12,9 +12,8 @@ from fastapi import FastAPI
 from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker
 
 from app.database import create_database
-from app.database.operations import ActionLookup
 from app.database.schema import check_storage
-from app.modules import accounts, students
+from app.modules import accounts, schedule, students
 
 from .settings import Settings
 
@@ -74,7 +73,9 @@ async def lifespan(
         app.state.students = students.create_students(
             sessions, student_key, settings.code_secret.get_secret_value()
         )
-        app.state.actions = ActionLookup(sessions)
+        app.state.schedule = schedule.create_schedule(
+            sessions, students.student_directory, settings.code_secret.get_secret_value(), now
+        )
 
         await check_storage(engine)
 
@@ -108,6 +109,7 @@ async def lifespan(
                     cleanup.cancel()
         finally:
             del app.state.students
-            del app.state.actions
+
+            del app.state.schedule
             del app.state.accounts
             del app.state.engine

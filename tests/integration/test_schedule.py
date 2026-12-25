@@ -1,0 +1,124 @@
+"""Границы календаря, доступ, повтор и параллельная запись на одно время."""
+
+import asyncio
+from datetime import timedelta
+from uuid import uuid4
+
+import pytest
+
+
+async def test_lesson_flow_and_owner(case):
+    await case.register()
+
+    student_id = await case.add_student()
+    body = {
+        "student_id": student_id,
+        "starts_at": "2026-12-01T06:00:00+07:00",
+        "duration": 60,
+        "price": 0,
+    }
+    client = case.client
+    key = str(uuid4())
+
+    for invalid in [
+        {"starts_at": "2026-11-30T23:00:00"},
+        {"starts_at": "-3600"},
+        {"duration": 721},
+        {"price": None},
+        {"price": -1},
+        {"price": False},
+    ]:
+        assert (await case.command("/api/lessons", body | invalid, key)).status_code == 422
+
+    assert (
+        await case.command("/api/lessons", {k: v for k, v in body.items() if k != "price"}, key)
+    ).status_code == 422
+
+    case.clock.value -= timedelta(seconds=1)
+    result = await case.command("/api/lessons", body, key)
+
+    assert result.status_code == 201, result.text
+
+    lesson = result.json()
+
+    assert lesson["starts_at"] == "2026-11-30T23:00:00Z"
+    assert lesson["status"] == "planned" and not lesson["requires_mark"]
+
+    path = f"/api/lessons/{lesson['id']}"
+    case.clock.value += timedelta(seconds=1)
+
+    assert (await client.get(path)).json()["requires_mark"]
+    assert (await client.get("/api/lessons", params={"start": "2026-12-01T00:00:00Z"})).json() == []
+    assert (await client.get("/api/lessons", params={"student_id": student_id})).json()[0][
+        "id"
+    ] == lesson["id"]
+
+    done = await case.command(path + "/complete")
+
+    assert done.json()["status"] == "completed" and not done.json()["requires_mark"]
+    assert (await case.command("/api/lessons", body, key)).json() == done.json()
+    client.cookies.clear()
+    await case.sign_in()
+    assert (await client.get(path)).json() == done.json()
+    client.cookies.clear()
+
+    case.email = f"other-{uuid4().hex}@example.com"
+
+    await case.register()
+    assert (await client.get(path)).status_code == 404
+    assert (await case.command(path + "/complete")).status_code == 404
+    assert (await case.command("/api/lessons", body)).status_code == 404
+    assert (await client.get("/api/lessons")).json() == []
+
+
+async def test_only_confirm_known_overlaps(case):
+    await case.register()
+
+    body = {
+        "student_id": await case.add_student(),
+        "starts_at": "2026-12-03T17:00Z",
+        "duration": 60,
+        "price": 1500,
+    }
+    first = await case.command("/api/lessons", body)
+
+    assert first.status_code == 201
+
+    second = body | {"starts_at": "2026-12-03T17:30Z"}
+    warning = await case.command("/api/lessons", second)
+
+    assert warning.status_code == 409 and warning.json()["code"] == "lesson_overlap"
+    assert (
+        await case.command("/api/lessons", body | {"starts_at": "2026-12-03T18:00Z"})
+    ).status_code == 201
+
+    revised = await case.command(
+        "/api/lessons", second | {"confirmed_overlaps": warning.json()["conflicts"]}
+    )
+
+    assert revised.status_code == 409 and len(revised.json()["conflicts"]) == 2
+
+    saved = await case.command(
+        "/api/lessons", second | {"confirmed_overlaps": revised.json()["conflicts"]}
+    )
+
+    assert saved.status_code == 201
+    assert len((await case.client.get("/api/lessons")).json()) == 3
+
+
+@pytest.mark.postgres
+async def test_parallel_planning_warns_the_second_writer(case):
+    await case.register()
+
+    body = {
+        "student_id": await case.add_student(),
+        "starts_at": "2026-12-03T17:00Z",
+        "duration": 60,
+        "price": 1500,
+    }
+    results = await asyncio.wait_for(
+        asyncio.gather(*(case.command("/api/lessons", body) for _ in range(2))), timeout=5
+    )
+
+    assert sorted(result.status_code for result in results) == [201, 409]
+    assert len((await case.client.get("/api/lessons")).json()) == 1

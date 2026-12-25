@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.database.operations import transactions
 
-from .application import StudentService
+from .application import OperationRejectedError, StudentService
 from .infrastructure import PrivateFields, SqlStudents
 
 
@@ -25,4 +25,11 @@ def create_students(
 
     repository = partial(SqlStudents, private=PrivateFields(material))
 
-    return StudentService(transactions(sessions, repository, secret.encode()))
+    return StudentService(
+        transactions(
+            sessions,
+            repository,
+            secret.encode(),
+            lambda: OperationRejectedError("command_conflict"),
+        )
+    )
