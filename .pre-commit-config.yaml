@@ -1,0 +1,18 @@
+default_install_hook_types: [pre-commit, pre-push]
+repos:
+  - repo: local
+    hooks:
+      - id: quick-check
+        name: Формат, границы и быстрые тесты
+        entry: ./scripts/verify commit
+        language: system
+        pass_filenames: false
+        always_run: true
+        stages: [pre-commit]
+      - id: branch-check
+        name: Быстрые тесты, HTTP и OpenAPI в памяти
+        entry: ./scripts/verify push
+        language: system
+        pass_filenames: false
+        always_run: true
+        stages: [pre-push]

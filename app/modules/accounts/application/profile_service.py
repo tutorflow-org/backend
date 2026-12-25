@@ -1,0 +1,72 @@
+"""Чтение и атомарное изменение профиля владельца сеанса."""
+
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import datetime
+from uuid import UUID
+
+from ..domain import UNSET, Profile
+from .exceptions import OperationRejectedError, use_case
+from .ports import AccountRepository, ProfileRecord, TransactionFactory
+from .session_service import Session, get_session
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ProfileChanges:
+    name: str | None | UNSET = UNSET
+    timezone: str | None | UNSET = UNSET
+
+
+@dataclass(frozen=True, slots=True)
+class MyProfile:
+    id: UUID
+    display_name: str
+    name: str | None
+    timezone: str | None
+    session: Session
+
+    @classmethod
+    def from_profile(cls, profile: Profile, session: Session) -> MyProfile:
+        return cls(profile.id, profile.display_name, profile.name, profile.timezone, session)
+
+
+async def _get_profile(
+    accounts: AccountRepository, account_id: UUID, *, for_update: bool
+) -> Profile:
+    record = await accounts.find_profile(account_id, for_update=for_update)
+
+    if record is None:
+        raise OperationRejectedError("session_required")
+
+    return Profile(account_id, record.name, record.timezone)
+
+
+@dataclass(frozen=True, slots=True)
+class ProfileService:
+    transaction: TransactionFactory
+    now: Callable[[], datetime]
+
+    @use_case
+    async def get_my_profile(self, token: str, *, active: bool) -> MyProfile:
+        async with self.transaction() as tx:
+            session = await get_session(tx.sessions, token, self.now(), active=active)
+            profile = await _get_profile(tx.accounts, session.account_id, for_update=False)
+
+            if session.is_renewed:
+                await tx.commit()
+
+            return MyProfile.from_profile(profile, session)
+
+    @use_case
+    async def update_my_profile(self, token: str, changes: ProfileChanges) -> MyProfile:
+        async with self.transaction() as tx:
+            session = await get_session(tx.sessions, token, self.now(), active=True)
+            profile = await _get_profile(tx.accounts, session.account_id, for_update=True)
+            changed = profile.update(name=changes.name, timezone=changes.timezone)
+
+            await tx.accounts.save_profile(
+                changed.id, ProfileRecord(changed.name, changed.timezone)
+            )
+            await tx.commit()
+
+            return MyProfile.from_profile(changed, session)

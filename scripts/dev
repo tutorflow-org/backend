@@ -1,0 +1,12 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+./scripts/init-local
+uv run --locked python -c '
+from app.bootstrap import get_settings
+from app.database.local import validate_local_target
+validate_local_target(get_settings())
+'
+docker compose up -d --wait db
+uv run --locked --group postgres alembic upgrade head
+exec uv run --locked --group postgres python -m app

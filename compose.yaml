@@ -1,0 +1,19 @@
+name: accounts-local
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: app
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Run scripts/init-local}
+      POSTGRES_DB: app
+    ports:
+      - "127.0.0.1:${DB_PORT:-55487}:5432"
+    volumes:
+      - data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "app", "-d", "app"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+volumes:
+  data:

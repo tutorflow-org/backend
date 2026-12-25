@@ -1,0 +1,14 @@
+target-version = "py315"
+line-length = 100
+
+[lint]
+select = ["E4", "E7", "E9", "F", "I", "UP", "B", "N", "ASYNC", "RUF100", "RET"]
+
+[format]
+quote-style = "double"
+indent-style = "space"
+line-ending = "lf"
+
+[lint.isort]
+known-first-party = ["app", "tests", "python_style"]
+lines-after-imports = 2
