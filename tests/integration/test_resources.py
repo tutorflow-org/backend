@@ -151,5 +151,5 @@ async def test_failed_schema_check_drops_unpublished_services(case, monkeypatch)
             pytest.fail("Запуск должен прерваться")
 
     assert not any(
-        hasattr(app.state, key) for key in ("accounts", "students", "schedule", "engine")
+        hasattr(app.state, key) for key in ("accounts", "students", "schedule", "finance", "engine")
     )

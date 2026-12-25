@@ -1,6 +1,6 @@
 """Передача моментов времени, подтверждений пересечений и результатов занятия."""
 
-from datetime import datetime
+from datetime import date, datetime
 from uuid import UUID
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StrictInt, field_validator
@@ -52,4 +52,6 @@ class LessonResponse(BaseModel):
     ends_at: datetime
     price: int
     status: str
+    paid_on: date | None
+    payment_version: UUID | None
     requires_mark: bool

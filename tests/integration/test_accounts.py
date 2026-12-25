@@ -267,6 +267,11 @@ async def test_contract(case):
         "getLesson",
         "listLessons",
         "completeLesson",
+        "markLessonPaid",
+        "clearLessonPayment",
+        "changePaymentDate",
+        "listPaidLessons",
+        "listOutstandingLessons",
     }
     assert spec["paths"][PROFILE]["patch"]["security"] == [{"SessionCookie": []}]
     assert all(path.startswith("/api/") for path in spec["paths"])

@@ -1,7 +1,7 @@
 """Запросы интервалов, карточек и списка занятий в пределах владельца."""
 
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from uuid import UUID
 
 from sqlalchemy import Subquery, select, update
@@ -18,6 +18,7 @@ class SqlLessons:
     session: AsyncSession
     tutor_id: UUID
     students: Subquery
+    payments: Subquery
 
     async def find_student_name(self, student_id: UUID) -> str | None:
         student = self.students.c
@@ -47,7 +48,12 @@ class SqlLessons:
         names = self.students.c
 
         return (
-            select(LessonRow, names.name)
+            select(LessonRow, names.name, self.payments.c.paid_on, self.payments.c.version)
+            .outerjoin(
+                self.payments,
+                (self.payments.c.lesson_id == LessonRow.id)
+                & (self.payments.c.tutor_id == LessonRow.tutor_id),
+            )
             .join(
                 self.students,
                 (names.id == LessonRow.student_id) & (names.tutor_id == LessonRow.tutor_id),
@@ -56,7 +62,9 @@ class SqlLessons:
         )
 
     @staticmethod
-    def _record(row: LessonRow, name: str) -> LessonRecord:
+    def _record(
+        row: LessonRow, name: str, paid_on: date | None, version: UUID | None
+    ) -> LessonRecord:
         return LessonRecord(
             row.id,
             utc(row.starts_at),
@@ -65,6 +73,8 @@ class SqlLessons:
             name,
             row.price,
             row.status,
+            paid_on,
+            version,
         )
 
     async def find(self, lesson_id: UUID) -> LessonRecord | None:
@@ -115,4 +125,4 @@ class SqlLessons:
 
         query = query.order_by(LessonRow.starts_at, LessonRow.id).offset(offset).limit(limit)
 
-        return [self._record(lesson, name) for lesson, name in await self.session.execute(query)]
+        return [self._record(*row) for row in await self.session.execute(query)]

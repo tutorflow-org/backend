@@ -5,6 +5,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.modules.accounts.infrastructure.models import AccountRow
+from app.modules.finance.infrastructure.models import PaymentRow
 from app.modules.schedule.infrastructure.models import LessonRow
 from app.modules.students.infrastructure.models import StudentRow
 
@@ -12,7 +13,7 @@ from .models import Base
 from .operations import ReceiptRow
 
 
-REVISION = "0004"
+REVISION = "0005"
 metadata = Base.metadata
 __all__ = [
     "REVISION",
@@ -22,6 +23,7 @@ __all__ = [
     "StudentRow",
     "ReceiptRow",
     "LessonRow",
+    "PaymentRow",
 ]
 
 

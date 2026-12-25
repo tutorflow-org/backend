@@ -16,13 +16,14 @@ from .infrastructure import SqlLessons
 def create_schedule(
     sessions: async_sessionmaker[AsyncSession],
     students: Subquery,
+    payments: Subquery,
     secret: str,
     now: Callable[[], datetime],
 ) -> LessonService:
     return LessonService(
         transactions(
             sessions,
-            partial(SqlLessons, students=students),
+            partial(SqlLessons, students=students, payments=payments),
             secret.encode(),
             lambda: OperationRejectedError("command_conflict"),
         ),

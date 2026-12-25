@@ -46,6 +46,8 @@ class LessonView(LessonRecord):
             row.student_name,
             row.price,
             row.status,
+            row.paid_on,
+            row.payment_version,
             requires_mark(row.status, row.ends_at, now),
         )
 
@@ -94,6 +96,8 @@ class LessonService:
                 student_name,
                 command.price,
                 "planned",
+                None,
+                None,
             )
 
             tx.repository.add(lesson)

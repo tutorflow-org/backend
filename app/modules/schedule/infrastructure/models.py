@@ -10,6 +10,7 @@ from sqlalchemy import (
     Index,
     String,
     UniqueConstraint,
+    select,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -36,3 +37,13 @@ class LessonRow(Timestamps, Base):
     ends_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     price: Mapped[int]
     status: Mapped[str] = mapped_column(String(16))
+
+
+lesson_facts = select(
+    LessonRow.id,
+    LessonRow.tutor_id,
+    LessonRow.student_id,
+    LessonRow.starts_at,
+    LessonRow.price,
+    LessonRow.status,
+).subquery("lesson_facts")
