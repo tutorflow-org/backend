@@ -5,6 +5,9 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
 
+PLANNED = "planned"
+
+
 class InvalidLessonError(ValueError):
     pass
 
@@ -33,12 +36,17 @@ class Interval:
             raise InvalidLessonError("invalid_start") from error
 
 
+def validate_period(start: datetime | None, end: datetime | None) -> None:
+    if start is not None and end is not None and start >= end:
+        raise InvalidLessonError("invalid_range")
+
+
 def requires_mark(status: str, ends_at: datetime, now: datetime) -> bool:
-    return status == "planned" and ends_at <= now
+    return status == PLANNED and ends_at <= now
 
 
 def complete(status: str) -> str:
-    if status not in {"planned", "completed"}:
+    if status not in {PLANNED, "completed"}:
         raise InvalidLessonError("invalid_status")
 
     return "completed"

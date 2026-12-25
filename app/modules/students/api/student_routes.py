@@ -1,12 +1,11 @@
 """Маршруты карточек учеников репетитора."""
 
-from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter
 
-from app.api.commands import CommandKey
 from app.api.errors import response_spec
+from app.api.parameters import CommandKey, Offset, PageLimit
 from app.modules.accounts import TutorDep
 
 from .dependencies import StudentDep
@@ -38,8 +37,8 @@ async def create_student(
 async def list_students(
     tutor: TutorDep,
     service: StudentDep,
-    offset: Annotated[int, Query(ge=0)] = 0,
-    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+    offset: Offset = 0,
+    limit: PageLimit = 50,
 ) -> list[StudentItem]:
     rows = await service.list_students(tutor.id, offset, limit)
 

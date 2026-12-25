@@ -34,6 +34,17 @@ async def test_lesson_flow_and_owner(case):
         await case.command("/api/lessons", {k: v for k, v in body.items() if k != "price"}, key)
     ).status_code == 422
 
+    for params in [
+        {"start": "-3600"},
+        {"end": "1969-12-31T23:00"},
+        {"start": "0001-01-01T00:00+01:00"},
+        {"start": "2027-01-01T12:00+07:00", "end": "2027-01-01T05:00Z"},
+    ]:
+        invalid_period = await client.get("/api/lessons", params=params)
+
+        assert invalid_period.status_code == 422
+        assert invalid_period.json()["fields"]
+
     case.clock.value -= timedelta(seconds=1)
     result = await case.command("/api/lessons", body, key)
 

@@ -63,6 +63,7 @@ RegistrationDep = Annotated[RegistrationService, Depends(registration_service)]
 AccessDep = Annotated[AccessService, Depends(access_service)]
 ProfileDep = Annotated[ProfileService, Depends(profile_service)]
 TokenDep = Annotated[str, Depends(session_token)]
+ActivityHeader = Annotated[bool, Header(alias="X-User-Activity")]
 
 
 @dataclass(frozen=True, slots=True)
@@ -76,7 +77,7 @@ async def current_tutor(
     token: TokenDep,
     request: Request,
     response: Response,
-    active: Annotated[bool, Header(alias="X-User-Activity")] = False,
+    active: ActivityHeader = False,
 ) -> Tutor:
     result = await service.get_my_profile(
         token, active=active or request.method not in {"GET", "HEAD"}, tutor_only=True

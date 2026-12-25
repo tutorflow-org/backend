@@ -3,12 +3,12 @@
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
-from app.api.errors import Failure, problem_response
+from app.api.errors import ErrorDetails, rejected_response
 
 from ..application import OperationRejectedError
 
 
-FAILURES: dict[str, tuple[int, str, str | None]] = {
+FAILURES: dict[str, ErrorDetails] = {
     "not_found": (404, "Запись не найдена.", None),
     "command_conflict": (409, "Для нового действия нужен новый идентификатор.", None),
     "free_lesson": (409, "Бесплатное занятие не требует оплаты.", None),
@@ -22,8 +22,4 @@ FAILURES: dict[str, tuple[int, str, str | None]] = {
 def install_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(OperationRejectedError)
     async def rejected(request: Request, error: OperationRejectedError) -> JSONResponse:
-        status, detail, field = FAILURES[error.reason]
-
-        return problem_response(
-            request, Failure(status, error.reason, detail, {field: detail} if field else None)
-        )
+        return rejected_response(request, error.reason, FAILURES[error.reason])

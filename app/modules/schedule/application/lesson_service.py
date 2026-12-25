@@ -5,7 +5,15 @@ from dataclasses import asdict, dataclass, replace
 from datetime import datetime
 from uuid import UUID, uuid7
 
-from ..domain import Interval, InvalidLessonError, complete, requires_confirmation, requires_mark
+from ..domain import (
+    PLANNED,
+    Interval,
+    InvalidLessonError,
+    complete,
+    requires_confirmation,
+    requires_mark,
+    validate_period,
+)
 from .ports import LessonRecord, LessonRepository, Slot, TransactionFactory
 
 
@@ -52,7 +60,7 @@ class LessonView(LessonRecord):
         )
 
 
-async def _get(repository: LessonRepository, lesson_id: UUID) -> LessonRecord:
+async def _get_lesson(repository: LessonRepository, lesson_id: UUID) -> LessonRecord:
     lesson = await repository.find(lesson_id)
 
     if lesson is None:
@@ -76,7 +84,7 @@ class LessonService:
             previous = await tx.replay(key, "createLesson", asdict(command))
 
             if previous is not None:
-                return LessonView.at(await _get(tx.repository, previous), self.now())
+                return LessonView.at(await _get_lesson(tx.repository, previous), self.now())
 
             student_name = await tx.repository.find_student_name(command.student_id)
 
@@ -95,7 +103,7 @@ class LessonService:
                 command.student_id,
                 student_name,
                 command.price,
-                "planned",
+                PLANNED,
                 None,
                 None,
             )
@@ -107,7 +115,7 @@ class LessonService:
 
     async def get_lesson(self, tutor_id: UUID, lesson_id: UUID) -> LessonView:
         async with self.transaction(tutor_id) as tx:
-            return LessonView.at(await _get(tx.repository, lesson_id), self.now())
+            return LessonView.at(await _get_lesson(tx.repository, lesson_id), self.now())
 
     async def list_lessons(
         self,
@@ -118,8 +126,10 @@ class LessonService:
         offset: int,
         limit: int,
     ) -> list[LessonView]:
-        if start is not None and end is not None and start >= end:
-            raise OperationRejectedError("invalid_range")
+        try:
+            validate_period(start, end)
+        except InvalidLessonError as error:
+            raise OperationRejectedError(str(error)) from error
 
         async with self.transaction(tutor_id) as tx:
             records = await tx.repository.list_lessons(start, end, student_id, offset, limit)
@@ -130,7 +140,7 @@ class LessonService:
     async def complete_lesson(self, tutor_id: UUID, lesson_id: UUID, key: UUID) -> LessonView:
         async with self.transaction(tutor_id) as tx:
             previous = await tx.replay(key, "completeLesson", lesson_id)
-            row = await _get(tx.repository, lesson_id)
+            row = await _get_lesson(tx.repository, lesson_id)
 
             if previous is None:
                 try:

@@ -1,37 +1,50 @@
 """Передача моментов времени, подтверждений пересечений и результатов занятия."""
 
-from datetime import date, datetime
+from datetime import UTC, date, datetime
+from typing import Annotated
 from uuid import UUID
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StrictInt, field_validator
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, StrictInt
 
 from ..application import CreateLesson, Slot
+
+
+def _parse_timestamp(value: object) -> datetime:
+    if not isinstance(value, str):
+        raise ValueError("Укажите дату и время со смещением.")
+
+    parsed = datetime.fromisoformat(value)
+
+    if parsed.utcoffset() is None:
+        raise ValueError("Укажите часовой пояс.")
+
+    try:
+        parsed.astimezone(UTC)
+    except OverflowError as error:
+        raise ValueError("Укажите допустимую дату.") from error
+
+    return parsed
+
+
+Timestamp = Annotated[datetime, BeforeValidator(_parse_timestamp)]
 
 
 class Confirmation(BaseModel):
     model_config = ConfigDict(extra="forbid")
     id: UUID
-    starts_at: AwareDatetime
-    ends_at: AwareDatetime
+    starts_at: Timestamp
+    ends_at: Timestamp
 
 
 class LessonInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
     student_id: UUID
-    starts_at: AwareDatetime
+    starts_at: Timestamp
     duration: StrictInt = Field(ge=1, le=720, description="Минуты")
     price: StrictInt = Field(
         ge=0, le=999999, description="Целые рубли за занятие. Ноль означает бесплатно."
     )
     confirmed_overlaps: list[Confirmation] = Field(default_factory=list[Confirmation])
-
-    @field_validator("starts_at", mode="before")
-    @classmethod
-    def require_offset(cls, value: object) -> object:
-        if not isinstance(value, str):
-            raise ValueError("Укажите дату и время со смещением.")
-
-        return datetime.fromisoformat(value)
 
     def command(self) -> CreateLesson:
         return CreateLesson(

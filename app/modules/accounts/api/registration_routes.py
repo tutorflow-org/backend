@@ -1,11 +1,9 @@
 """Заявка на регистрацию, повтор письма и подтверждение почты."""
 
-from typing import Annotated
-
-from fastapi import APIRouter, Depends, Header, Request, Response
-from pydantic import UUID4
+from fastapi import APIRouter, Depends, Request, Response
 
 from app.api.errors import response_spec
+from app.api.parameters import CommandKey
 
 from .dependencies import RegistrationDep, check_budget, set_cookie
 from .schemas import (
@@ -17,14 +15,6 @@ from .schemas import (
 )
 
 
-type CommandKey = Annotated[
-    UUID4,
-    Header(
-        alias="Idempotency-Key",
-        description="Новый UUIDv4 для каждого действия. При повторе запроса используйте прежний ключ в течение суток.",
-    ),
-]
-
 router = APIRouter(prefix="/registrations", tags=["Регистрация"])
 
 
@@ -33,6 +23,7 @@ router = APIRouter(prefix="/registrations", tags=["Регистрация"])
     operation_id="startRegistration",
     responses=response_spec(403, 409, 422, 429, 503),
     dependencies=[Depends(check_budget)],
+    description="При потере ответа повторите запрос с прежним ключом в течение суток.",
     status_code=202,
     summary="Зарегистрировать репетитора",
 )
@@ -41,7 +32,7 @@ async def start_registration(
 ) -> RegistrationView:
     receipt = await service.start(body.command(), key=key)
 
-    return RegistrationView.model_validate(receipt, from_attributes=True)
+    return RegistrationView.model_validate(receipt)
 
 
 @router.post(
@@ -49,6 +40,7 @@ async def start_registration(
     operation_id="resendRegistrationCode",
     responses=response_spec(403, 409, 422, 429, 503),
     dependencies=[Depends(check_budget)],
+    description="При потере ответа повторите запрос с прежним ключом в течение суток.",
     status_code=202,
     summary="Получить новое письмо",
 )
@@ -57,7 +49,7 @@ async def resend_registration_code(
 ) -> RegistrationView:
     receipt = await service.resend(body.registration_id, key=key)
 
-    return RegistrationView.model_validate(receipt, from_attributes=True)
+    return RegistrationView.model_validate(receipt)
 
 
 @router.post(
@@ -65,6 +57,7 @@ async def resend_registration_code(
     operation_id="confirmRegistration",
     responses=response_spec(403, 409, 422, 429),
     dependencies=[Depends(check_budget)],
+    description="При потере ответа повторите запрос с прежним ключом в течение суток.",
     status_code=201,
     summary="Подтвердить почту и войти",
 )
