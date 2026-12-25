@@ -41,6 +41,21 @@ def _migration_check(env: dict[str, str]) -> None:
         )
         conn.execute("INSERT INTO login_attempts (email,count) VALUES ('test@example.org',2)")
 
+    migrate("upgrade", "0005")
+
+    with psycopg.connect(url) as conn:
+        conn.execute(
+            "INSERT INTO students (id,tutor_id,name) SELECT gen_random_uuid(),id,'Иван' FROM accounts"
+        )
+        conn.execute(
+            "INSERT INTO lessons (id,tutor_id,student_id,starts_at,ends_at,price,status) "
+            "SELECT gen_random_uuid(),tutor_id,id,now(),now()+interval '1 hour',900,'planned' FROM students"
+        )
+        conn.execute(
+            "INSERT INTO lesson_payments (lesson_id,tutor_id,paid_on,version) "
+            "SELECT id,tutor_id,current_date,gen_random_uuid() FROM lessons"
+        )
+
     migrate("upgrade", "head")
     migrate("check")
 
@@ -55,7 +70,13 @@ def _migration_check(env: dict[str, str]) -> None:
         ).fetchone() != (2, "hash"):
             raise RuntimeError("При обновлении потеряна ожидающая отправка")
 
-    print("0001 → head: account, session, attempts and pending delivery preserved", flush=True)
+        if conn.execute(
+            "SELECT l.price,l.series_id,l.series_index,l.series_timezone "
+            "FROM lessons l JOIN lesson_payments p ON (l.tutor_id,l.id)=(p.tutor_id,p.lesson_id)"
+        ).fetchall() != [(900, None, None, None)]:
+            raise RuntimeError("При обновлении изменилось разовое занятие или его оплата")
+
+    print("0001 → 0005 → head · accounts, delivery, single lesson and payment OK", flush=True)
 
 
 def _image_check(image: str, container: str, password: str) -> None:

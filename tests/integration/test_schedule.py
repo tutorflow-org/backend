@@ -5,6 +5,9 @@ from datetime import timedelta
 from uuid import uuid4
 
 import pytest
+from sqlalchemy import update
+
+from app.database.schema import AccountRow
 
 
 @pytest.mark.br(id="BR-009")
@@ -91,7 +94,7 @@ async def test_calendar_boundaries_and_completion(case):
 
 
 @pytest.mark.br(id="BR-012")
-async def test_other_tutor_cannot_read_or_complete_lesson(case):
+async def test_other_tutor_cannot_access_another_schedule(case):
     await case.register()
 
     client = case.client
@@ -111,6 +114,8 @@ async def test_other_tutor_cannot_read_or_complete_lesson(case):
     await case.register()
     assert (await client.get(path)).status_code == 404
     assert (await case.command(path + "/complete")).status_code == 404
+    assert (await case.command(path + "/cancel")).status_code == 404
+    assert (await case.update_lesson(lesson.json()["id"], {"price": 50})).status_code == 404
     assert (await case.command("/api/lessons", body)).status_code == 404
     assert (await client.get("/api/lessons")).json() == []
 
@@ -168,3 +173,96 @@ async def test_parallel_planning_warns_the_second_writer(case):
 
     assert sorted(result.status_code for result in results) == [201, 409]
     assert len((await case.client.get("/api/lessons")).json()) == 1
+
+
+@pytest.mark.br(id="BR-012")
+async def test_student_cannot_write_even_with_an_existing_session(case):
+    await case.register()
+
+    body = {
+        "student_id": await case.add_student(),
+        "starts_at": "2026-12-03T17:00Z",
+        "duration": 60,
+        "price": 0,
+    }
+    lesson = (await case.command("/api/lessons", body)).json()
+
+    async with case.engine.begin() as connection:
+        await connection.execute(
+            update(AccountRow).where(AccountRow.email == case.email).values(role="student")
+        )
+
+    for response in (
+        await case.command("/api/lessons", body),
+        await case.update_lesson(lesson["id"], {"price": 90}),
+        await case.command(f"/api/lessons/{lesson['id']}/cancel"),
+        await case.command(f"/api/lessons/{lesson['id']}/complete"),
+    ):
+        assert response.status_code == 403
+        assert response.json()["code"] == "tutor_required"
+
+
+@pytest.mark.br(id="BR-012")
+@pytest.mark.br(id="BR-015")
+async def test_extension_warns_until_paid_neighbor_is_cancelled(case):
+    await case.register()
+
+    body = {
+        "student_id": await case.add_student(),
+        "starts_at": "2026-12-03T17:00Z",
+        "duration": 60,
+        "price": 900,
+    }
+    first = (await case.command("/api/lessons", body)).json()
+    neighbor = (
+        await case.command("/api/lessons", body | {"starts_at": "2026-12-03T18:00Z"})
+    ).json()
+    path = "/api/lessons/" + neighbor["id"]
+
+    assert (await case.command(path + "/mark-paid")).status_code == 200
+
+    key = str(uuid4())
+    warning = await case.update_lesson(first["id"], {"duration": 90}, key)
+
+    assert warning.status_code == 409
+    assert [row["id"] for row in warning.json()["conflicts"]] == [neighbor["id"]]
+    assert (await case.client.get("/api/lessons/" + first["id"])).json() == first
+
+    cancelled = await case.command(path + "/cancel")
+
+    assert cancelled.status_code == 200
+    assert cancelled.json()["status"] == "cancelled"
+    assert cancelled.json()["paid_on"] == "2026-12-01"
+    assert (await case.command(path + "/complete")).status_code == 409
+
+    extended = await case.update_lesson(first["id"], {"duration": 90}, key)
+
+    assert extended.status_code == 200 and extended.json()["ends_at"] == "2026-12-03T18:30:00Z"
+    assert (await case.client.get(path)).json() == cancelled.json()
+
+
+@pytest.mark.br(id="BR-012")
+async def test_patch_does_not_replace_student_or_clear_omitted_fields(case):
+    await case.register()
+
+    body = {
+        "student_id": await case.add_student(),
+        "starts_at": "2026-12-03T17:00Z",
+        "duration": 60,
+        "price": 950,
+    }
+    saved = (await case.command("/api/lessons", body)).json()
+    key = str(uuid4())
+
+    for change in (
+        {},
+        {"student_id": str(uuid4())},
+        {"price": None},
+        {"scope": "following", "price": 950},
+    ):
+        assert (await case.update_lesson(saved["id"], change, key)).status_code == 422
+
+    changed = await case.update_lesson(saved["id"], {"price": 1000}, key)
+
+    assert changed.json() == saved | {"price": 1000}
+    assert (await case.update_lesson(saved["id"], {"price": 10}, key)).status_code == 409

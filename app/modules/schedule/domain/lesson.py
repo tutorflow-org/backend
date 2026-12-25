@@ -54,3 +54,53 @@ def complete(status: str) -> str:
 
 def requires_confirmation[T: Hashable](overlaps: list[T], confirmed: tuple[T, ...]) -> bool:
     return bool(overlaps) and set(overlaps) != set(confirmed)
+
+
+def cancel(status: str) -> str:
+    if status not in {PLANNED, "cancelled"}:
+        raise InvalidLessonError("invalid_status")
+
+    return "cancelled"
+
+
+def can_edit(status: str, starts_at: datetime, in_series: bool, now: datetime) -> bool:
+    return status == PLANNED and (not in_series or starts_at >= now)
+
+
+@dataclass(frozen=True, slots=True)
+class LessonEdit:
+    starts_at: datetime | None
+    duration: int | None
+    price: int | None
+    following: bool
+
+    def validate(self, in_series: bool) -> None:
+        if self.following and not in_series:
+            raise InvalidLessonError("invalid_scope")
+
+        if self.starts_at is None and self.duration is None and self.price is None:
+            raise InvalidLessonError("empty_update")
+
+    def revised_price(self, price: int, paid: bool) -> int:
+        if self.price is None or (self.following and paid):
+            return price
+
+        if paid and self.price == 0:
+            raise InvalidLessonError("payment_exists")
+
+        return self.price
+
+    def revise(
+        self, current: Interval, start: datetime, price: int, in_series: bool, now: datetime
+    ) -> Interval:
+        duration = self.duration
+
+        if duration is None:
+            duration = (current.ends_at - current.starts_at) // timedelta(minutes=1)
+
+        slot = Interval.plan(start, duration, price)
+
+        if in_series and slot.starts_at < now:
+            raise InvalidLessonError("past_occurrence")
+
+        return slot
