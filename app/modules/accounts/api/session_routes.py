@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, Request, Response
 
 from app.api.errors import response_spec
 
-from .dependencies import COOKIE_NAME, AccessDep, check_budget, set_cookie
+from .dependencies import COOKIE_NAME, AccessDep, check_budget, clear_cookie, set_cookie
 from .schemas import SessionView, SignIn
 
 
@@ -41,10 +41,4 @@ async def logout(request: Request, response: Response, service: AccessDep) -> No
     if token:
         await service.logout(token)
 
-    response.delete_cookie(
-        COOKIE_NAME,
-        path="/",
-        httponly=True,
-        secure=request.app.state.settings.secure_cookies,
-        samesite="strict",
-    )
+    clear_cookie(request, response)

@@ -1,24 +1,19 @@
 """Планирование, календарь и отметка проведения."""
 
-from typing import Annotated, cast
+from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Query
 from pydantic import AwareDatetime
 
 from app.api.commands import CommandKey
 from app.api.errors import response_spec
 from app.modules.accounts import TutorDep
 
-from ..application import LessonService
+from .dependencies import LessonDep
 from .schemas import LessonInput, LessonResponse
 
 
-async def lesson_service(request: Request) -> LessonService:
-    return cast(LessonService, request.app.state.schedule)
-
-
-Lessons = Annotated[LessonService, Depends(lesson_service)]
 router = APIRouter(prefix="/lessons", tags=["Расписание"])
 
 
@@ -30,7 +25,7 @@ router = APIRouter(prefix="/lessons", tags=["Расписание"])
     responses=response_spec(401, 403, 404, 409, 422),
 )
 async def create_lesson(
-    body: LessonInput, key: CommandKey, tutor: TutorDep, service: Lessons
+    body: LessonInput, key: CommandKey, tutor: TutorDep, service: LessonDep
 ) -> LessonResponse:
     return LessonResponse.model_validate(await service.create_lesson(tutor.id, key, body.command()))
 
@@ -43,7 +38,7 @@ async def create_lesson(
 )
 async def list_lessons(
     tutor: TutorDep,
-    service: Lessons,
+    service: LessonDep,
     start: AwareDatetime | None = None,
     end: AwareDatetime | None = None,
     student_id: UUID | None = None,
@@ -61,7 +56,7 @@ async def list_lessons(
     summary="Открыть занятие",
     responses=response_spec(401, 403, 404, 422),
 )
-async def get_lesson(lesson_id: UUID, tutor: TutorDep, service: Lessons) -> LessonResponse:
+async def get_lesson(lesson_id: UUID, tutor: TutorDep, service: LessonDep) -> LessonResponse:
     return LessonResponse.model_validate(await service.get_lesson(tutor.id, lesson_id))
 
 
@@ -72,6 +67,6 @@ async def get_lesson(lesson_id: UUID, tutor: TutorDep, service: Lessons) -> Less
     responses=response_spec(401, 403, 404, 409, 422),
 )
 async def complete_lesson(
-    lesson_id: UUID, key: CommandKey, tutor: TutorDep, service: Lessons
+    lesson_id: UUID, key: CommandKey, tutor: TutorDep, service: LessonDep
 ) -> LessonResponse:
     return LessonResponse.model_validate(await service.complete_lesson(tutor.id, lesson_id, key))

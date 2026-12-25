@@ -2,6 +2,7 @@
 
 from .models import Base, Timestamps, utc
 lazy from .engine import create_database
+lazy from .operations import ReceiptRow
 
 
-__all__ = ["Base", "Timestamps", "create_database", "utc"]
+__all__ = ["ReceiptRow", "Base", "Timestamps", "create_database", "utc"]

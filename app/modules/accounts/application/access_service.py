@@ -3,6 +3,7 @@
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime
+from uuid import UUID
 
 from ..domain import LoginAttempts
 from .exceptions import OperationRejectedError, use_case
@@ -29,6 +30,15 @@ class AccessService:
     passwords: PasswordHasher
     dummy_hash: str = field(repr=False)
     now: Callable[[], datetime]
+
+    async def get_action_result(self, tutor_id: UUID, key: UUID) -> tuple[str, UUID]:
+        async with self.transaction() as tx:
+            result = await tx.accounts.find_action(tutor_id, key)
+
+            if result is None:
+                raise OperationRejectedError("not_found")
+
+            return result
 
     @use_case
     async def login(self, data: Login) -> Session:

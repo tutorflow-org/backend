@@ -2,7 +2,9 @@
 
 from dataclasses import dataclass, field
 
-from app.core.rules import RuleError, validate_terms
+
+class InvalidStudentError(ValueError):
+    pass
 
 
 @dataclass(frozen=True, slots=True)
@@ -17,7 +19,16 @@ class Student:
         name = self.name.strip()
 
         if not name or len(name) > 200 or "\x00" in name:
-            raise RuleError("invalid_name")
+            raise InvalidStudentError("invalid_name")
 
         object.__setattr__(self, "name", name)
-        validate_terms(self.duration, self.price)
+
+        if self.duration is not None and (
+            type(self.duration) is not int or not 1 <= self.duration <= 720
+        ):
+            raise InvalidStudentError("invalid_duration")
+
+        if self.price is not None and (
+            type(self.price) is not int or not 0 <= self.price <= 999999
+        ):
+            raise InvalidStudentError("invalid_price")

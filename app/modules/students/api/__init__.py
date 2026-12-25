@@ -1,6 +1,7 @@
-"""Публичные маршруты работы с учениками."""
+"""Публичные маршруты и обработчики ошибок модуля."""
 
-from .routes import router
+from .errors import install_error_handlers
+from .student_routes import router
 
 
-__all__ = ["router"]
+__all__ = ["router", "install_error_handlers"]

@@ -69,3 +69,8 @@ class ProfileView(BaseModel):
     display_name: str
     name: str | None
     timezone: str | None
+
+
+class Receipt(BaseModel):
+    action: str
+    result_id: UUID

@@ -4,8 +4,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from app.core.rules import RuleError
-from app.modules.schedule.domain import Interval, complete, requires_mark
+from app.modules.schedule.domain import Interval, InvalidLessonError, complete, requires_mark
 
 
 def test_cross_midnight_and_exact_end():
@@ -16,5 +15,13 @@ def test_cross_midnight_and_exact_end():
     assert requires_mark("planned", slot.ends_at, slot.ends_at)
     assert not requires_mark(complete("planned"), slot.ends_at, slot.ends_at)
 
-    with pytest.raises(RuleError):
+    with pytest.raises(InvalidLessonError):
         complete("cancelled")
+
+
+@pytest.mark.parametrize(
+    ("duration", "price"), [(0, 100), (721, 0), (60, -1), (60, 1000000), (60, None)]
+)
+def test_lesson_always_requires_valid_terms(duration, price):
+    with pytest.raises(InvalidLessonError):
+        Interval.plan(datetime(2026, 1, 1, tzinfo=UTC), duration, price)

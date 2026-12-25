@@ -1,6 +1,6 @@
 """Хранилище расписания."""
 
-from .repository import SqlLessons
+from .lesson_repository import SqlLessons
 
 
 __all__ = ["SqlLessons"]

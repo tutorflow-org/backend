@@ -11,8 +11,6 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException
 
-from app.core.rules import RuleError
-
 from .schemas import Problem
 from .schemas import response_spec as response_spec
 
@@ -148,25 +146,4 @@ def install_error_handlers(app: FastAPI) -> None:
         )
 
 
-    @app.exception_handler(RuleError)
-    async def rule_error(request: Request, error: RuleError) -> JSONResponse:
-        status, detail, field = RULES[error.reason]
-
-        return problem_response(
-            request, Failure(status, error.reason, detail, {field: detail} if field else None)
-        )
-
-
     app.add_exception_handler(Exception, unexpected)
-
-
-RULES: dict[str, tuple[int, str, str | None]] = {
-    "not_found": (404, "Запись не найдена.", None),
-    "invalid_name": (422, "Укажите имя ученика.", "name"),
-    "invalid_duration": (422, "Укажите от 1 до 720 целых минут.", "duration"),
-    "invalid_start": (422, "Укажите время с точностью до минуты и часовым поясом.", "starts_at"),
-    "invalid_status": (409, "Нельзя отметить это занятие проведённым.", None),
-    "invalid_range": (422, "Проверьте начало и конец периода.", "end"),
-    "invalid_price": (422, "Укажите от 0 до 999 999 целых рублей.", "price"),
-    "command_conflict": (409, "Для нового действия нужен новый идентификатор.", None),
-}

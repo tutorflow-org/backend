@@ -1,5 +1,7 @@
 """Представления записей и операции расписания одного репетитора."""
 
+from collections.abc import Callable
+from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Protocol
@@ -40,3 +42,15 @@ class LessonRepository(Protocol):
         offset: int,
         limit: int,
     ) -> list[LessonRecord]: ...
+
+
+class UnitOfWork(Protocol):
+    @property
+    def repository(self) -> LessonRepository: ...
+
+    async def replay(self, key: UUID, action: str, payload: object) -> UUID | None: ...
+
+    async def commit(self, result_id: UUID) -> None: ...
+
+
+type TransactionFactory = Callable[[UUID], AbstractAsyncContextManager[UnitOfWork]]

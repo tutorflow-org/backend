@@ -2,7 +2,7 @@
 
 import pytest
 
-from app.core.rules import RuleError
+from app.modules.students.domain import InvalidStudentError
 from app.modules.students.domain.student import Student
 
 
@@ -24,5 +24,5 @@ def test_optional_price_does_not_make_student_free():
     ],
 )
 def test_invalid_student_terms(name, duration, price):
-    with pytest.raises(RuleError):
+    with pytest.raises(InvalidStudentError):
         Student(name, duration, price)

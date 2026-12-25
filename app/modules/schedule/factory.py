@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.database.operations import transactions
 
-from .application import LessonService
+from .application import LessonService, OperationRejectedError
 from .infrastructure import SqlLessons
 
 
@@ -20,5 +20,11 @@ def create_schedule(
     now: Callable[[], datetime],
 ) -> LessonService:
     return LessonService(
-        transactions(sessions, partial(SqlLessons, students=students), secret.encode()), now
+        transactions(
+            sessions,
+            partial(SqlLessons, students=students),
+            secret.encode(),
+            lambda: OperationRejectedError("command_conflict"),
+        ),
+        now,
     )
