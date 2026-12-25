@@ -17,6 +17,8 @@ from .application import (
     MaintenanceService,
     ProfileService,
     RegistrationService,
+    SecurityDelivery,
+    SecurityService,
 )
 from .application.ports import Mailbox
 from .infrastructure import (
@@ -33,6 +35,7 @@ class Accounts:
     maintenance: MaintenanceService
     access: AccessService
     profile: ProfileService
+    security: SecurityService
 
 
 async def create_accounts(
@@ -55,7 +58,8 @@ async def create_accounts(
     dummy_hash = await passwords.hash(secrets.token_urlsafe(32))
 
     blocked = await to_thread(PasswordBlocklist.load, blocklist_file, blocklist_sha256)
-    delivery = DeliveryService(transaction, codes, mailbox, now)
+    security_mail = SecurityDelivery(transaction, codes, mailbox, now)
+    delivery = DeliveryService(transaction, codes, mailbox, now, security_mail.resume_pending)
 
     return Accounts(
         registration=RegistrationService(
@@ -64,4 +68,5 @@ async def create_accounts(
         maintenance=MaintenanceService(transaction, now),
         access=AccessService(transaction, passwords, dummy_hash, now),
         profile=ProfileService(transaction, now),
+        security=SecurityService(transaction, passwords, security_mail, now, blocked.contains),
     )

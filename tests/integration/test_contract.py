@@ -26,6 +26,19 @@ async def test_public_api_contract(case):
         "confirmRegistration",
         "login",
         "logout",
+        "startPasswordReset",
+        "confirmPasswordReset",
+        "changePassword",
+        "startEmailChange",
+        "resendEmailChangeCode",
+        "cancelEmailChange",
+        "confirmEmailChange",
+        "updateStudent",
+        "previewStudentChange",
+        "changeStudentStatus",
+        "restoreLesson",
+        "previewLessonRemoval",
+        "removeLesson",
         "getMyProfile",
         "updateMyProfile",
         "getActionResult",
@@ -67,6 +80,8 @@ async def test_public_api_contract(case):
                 "resendRegistrationCode",
                 "confirmRegistration",
                 "login",
+                "startPasswordReset",
+                "confirmPasswordReset",
                 "getMyProfile",
             }
             owner_headers = [
@@ -98,7 +113,7 @@ async def test_lesson_patch_matches_schema_for_missing_null_and_valid_fields(cas
     bounds = {"duration": (1, 720), "price": (0, 999999)}
 
     assert {tuple(item["required"]) for item in schema["allOf"][0]["anyOf"]} == {
-        (name,) for name in fields
+        (name,) for name in (*fields, "weekly")
     }
     assert (await case.update_lesson(lesson["id"], {})).status_code == 422
 
@@ -145,12 +160,15 @@ async def test_shared_projections_preserve_owner_types_and_public_fields(case):
             "id": student,
             "tutor_id": owner,
             "name": "Саша",
+            "archived_at": None,
         }
         assert await projection(lesson_facts) == {
             "id": lesson,
             "tutor_id": owner,
             "student_id": student,
             "starts_at": datetime.fromisoformat(body["starts_at"]),
+            "ends_at": datetime.fromisoformat("2027-01-06T11:00Z"),
+            "hidden_at": None,
             "price": 1200,
             "status": "planned",
         }

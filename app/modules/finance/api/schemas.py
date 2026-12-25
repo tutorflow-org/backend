@@ -53,6 +53,7 @@ class LedgerItem(BaseModel):
     starts_at: datetime
     price: int
     paid_on: date | None
+    read_only: bool
 
 
 class LedgerView(BaseModel):

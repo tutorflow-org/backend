@@ -34,7 +34,12 @@ async def test_student_ownership_and_replay(case):
     card = result.json()
     path = f"/api/students/{card['id']}"
 
-    assert (await client.get(path)).json() == {**data, "name": "Саша", "id": card["id"]}
+    assert (await client.get(path)).json() == {
+        **data,
+        "name": "Саша",
+        "id": card["id"],
+        "archived_at": None,
+    }
     assert (await client.post("/api/students", json=data, headers=headers)).json() == card
     assert (
         await client.post("/api/students", json={"name": "Маша"}, headers=headers)

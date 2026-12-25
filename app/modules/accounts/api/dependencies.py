@@ -10,8 +10,10 @@ from fastapi.security import APIKeyCookie
 from ..application import (
     AccessService,
     OperationRejectedError,
+    Owner,
     ProfileService,
     RegistrationService,
+    SecurityService,
     Session,
 )
 
@@ -34,6 +36,10 @@ async def registration_service(request: Request) -> RegistrationService:
 
 async def access_service(request: Request) -> AccessService:
     return cast(AccessService, request.app.state.accounts.access)
+
+
+async def security_service(request: Request) -> SecurityService:
+    return cast(SecurityService, request.app.state.accounts.security)
 
 
 async def profile_service(request: Request) -> ProfileService:
@@ -61,10 +67,18 @@ def set_cookie(request: Request, response: Response, session: Session) -> None:
 
 RegistrationDep = Annotated[RegistrationService, Depends(registration_service)]
 AccessDep = Annotated[AccessService, Depends(access_service)]
+SecurityDep = Annotated[SecurityService, Depends(security_service)]
 ProfileDep = Annotated[ProfileService, Depends(profile_service)]
 TokenDep = Annotated[str, Depends(session_token)]
 ExpectedAccount = Annotated[UUID, Header(alias="X-Expected-Account")]
 ActivityHeader = Annotated[bool, Header(alias="X-User-Activity")]
+
+
+async def current_owner(token: TokenDep, expected_account: ExpectedAccount) -> Owner:
+    return Owner(expected_account, token)
+
+
+OwnerDep = Annotated[Owner, Depends(current_owner)]
 
 
 @dataclass(frozen=True, slots=True)

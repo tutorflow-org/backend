@@ -8,7 +8,7 @@ from uuid import UUID
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, StrictInt, model_validator
 from pydantic.json_schema import JsonSchemaValue, SkipJsonSchema
 
-from ..application import CreateLesson, Slot, UpdateLesson, WeeklyRepeat
+from ..application import CreateLesson, RestoreLesson, Slot, UpdateLesson, WeeklyRepeat
 
 
 def _parse_timestamp(value: object) -> datetime:
@@ -38,12 +38,23 @@ class Confirmation(BaseModel):
     id: UUID
     starts_at: Timestamp
     ends_at: Timestamp
+    series_id: UUID | None = None
+    checked_until: date | None = None
+    student_name: str | None = None
 
 
 class WeeklyInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    until: date = Field(description="Последняя допустимая местная дата включительно")
+    days: list[Annotated[StrictInt, Field(ge=1, le=7)]] | None = Field(
+        default=None, min_length=1, max_length=7
+    )
+    until: date | None = Field(
+        default=None, description="Последняя допустимая местная дата включительно"
+    )
     timezone: str = Field(min_length=1, max_length=128, description="Часовой пояс IANA")
+
+    def command(self) -> WeeklyRepeat:
+        return WeeklyRepeat(self.until, self.timezone, tuple(self.days or ()))
 
 
 class LessonInput(BaseModel):
@@ -56,7 +67,7 @@ class LessonInput(BaseModel):
     )
     confirmed_overlaps: list[Confirmation] = Field(default_factory=list[Confirmation])
     weekly: WeeklyInput | None = Field(
-        default=None, description="Без повтора или еженедельно до указанной даты"
+        default=None, description="Еженедельное расписание с необязательной датой окончания"
     )
 
     def command(self) -> CreateLesson:
@@ -66,7 +77,7 @@ class LessonInput(BaseModel):
             self.duration,
             self.price,
             tuple(Slot(s.id, s.starts_at, s.ends_at) for s in self.confirmed_overlaps),
-            WeeklyRepeat(self.weekly.until, self.weekly.timezone) if self.weekly else None,
+            self.weekly.command() if self.weekly else None,
         )
 
 
@@ -74,7 +85,7 @@ def _require_lesson_change(schema: JsonSchemaValue) -> None:
     properties = schema["properties"]
     alternatives = [
         {"type": "object", "properties": {name: properties[name]}, "required": [name]}
-        for name in ("starts_at", "duration", "price")
+        for name in ("starts_at", "duration", "price", "weekly")
     ]
 
     schema["allOf"] = [{"anyOf": alternatives}]
@@ -89,6 +100,7 @@ class LessonUpdate(BaseModel):
     price: Annotated[StrictInt, Field(ge=0, le=999999)] | SkipJsonSchema[None] = Field(
         default_factory=lambda: None
     )
+    weekly: WeeklyInput | SkipJsonSchema[None] = Field(default_factory=lambda: None)
     scope: Literal["one", "following"] = "one"
     confirmed_overlaps: list[Confirmation] = Field(default_factory=list[Confirmation])
 
@@ -106,6 +118,7 @@ class LessonUpdate(BaseModel):
             self.price,
             self.scope,
             tuple(Slot(s.id, s.starts_at, s.ends_at) for s in self.confirmed_overlaps),
+            self.weekly.command() if self.weekly else None,
         )
 
 
@@ -124,3 +137,64 @@ class LessonResponse(BaseModel):
     series_id: UUID | None
     series_index: int | None
     series_timezone: str | None
+    series_date: date | None
+    series_days: tuple[int, ...] | None
+    series_until: date | None
+    series_start_time: str | None
+    series_duration: int | None
+    series_price: int | None
+    is_exception: bool
+    student_archived: bool
+    version: str
+
+
+class RestoreInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    status: Literal["completed", "cancelled"]
+    version: str = Field(pattern=r"^[a-f0-9]{64}$")
+    confirmed_overlaps: list[Confirmation] = Field(default_factory=list[Confirmation])
+
+    def command(self) -> RestoreLesson:
+        return RestoreLesson(
+            self.status,
+            self.version,
+            tuple(Slot(s.id, s.starts_at, s.ends_at) for s in self.confirmed_overlaps),
+        )
+
+
+class RemovalItem(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    series_date: date | None
+    starts_at: datetime
+    price: int
+    paid_on: date | None
+    is_exception: bool
+
+
+class LessonRemovalPreview(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    token: str
+    count: int
+    open_ended: bool
+    paid_count: int
+    paid_amount: int
+    expected_amount: int
+    completed_count: int
+    cancelled_count: int
+    starts_at: datetime
+    ends_at: datetime | None
+    items: list[RemovalItem]
+    student_name: str
+    series_date: date | None
+    days: tuple[int, ...] | None
+
+
+class RemovalInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    action: Literal["delete", "finish"]
+    scope: Literal["one", "following"] = "one"
+    token: str = Field(pattern=r"^[a-f0-9]{64}$")
+
+
+class RemovalResponse(BaseModel):
+    id: UUID

@@ -35,12 +35,21 @@ class SqlOperation[R]:
     conflict: Callable[[], Exception]
     pending: ReceiptRow | None = None
 
-    async def replay(self, key: UUID, action: str, payload: object) -> UUID | None:
+    async def lock(self) -> None:
         if self.session.get_bind().dialect.name == "postgresql":
             await self.session.execute(
                 text("SELECT pg_advisory_xact_lock(hashtextextended(:resource, 1))"),
                 {"resource": str(self.tutor_id)},
             )
+
+    async def commit_projection(self) -> None:
+        if self.pending is not None:
+            raise RuntimeError("Ожидается подтверждение команды.")
+
+        await self.session.commit()
+
+    async def replay(self, key: UUID, action: str, payload: object) -> UUID | None:
+        await self.lock()
 
         raw = json.dumps([self.tutor_id, action, payload], sort_keys=True, default=str).encode()
         digest = hmac.digest(self.secret, raw, hashlib.sha256)

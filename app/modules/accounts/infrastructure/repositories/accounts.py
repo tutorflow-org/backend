@@ -74,3 +74,20 @@ class SqlAccounts:
 
     async def clear_attempts(self, email: str) -> None:
         await self.session.execute(delete(LoginAttemptRow).where(LoginAttemptRow.email == email))
+
+    async def find_email(self, account_id: UUID) -> str | None:
+        return await self.session.scalar(
+            select(AccountRow.email).where(AccountRow.id == account_id)
+        )
+
+    async def save_password(self, account_id: UUID, password_hash: str) -> None:
+        await self.session.execute(
+            update(AccountRow)
+            .where(AccountRow.id == account_id)
+            .values(password_hash=password_hash)
+        )
+
+    async def save_email(self, account_id: UUID, email: str) -> None:
+        await self.session.execute(
+            update(AccountRow).where(AccountRow.id == account_id).values(email=email)
+        )

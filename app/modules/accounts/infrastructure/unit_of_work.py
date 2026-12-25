@@ -10,10 +10,11 @@ from ..application.ports import (
     AccountRepository,
     MaintenanceRepository,
     RegistrationRepository,
+    SecurityRepository,
     SessionRepository,
     UnitOfWork,
 )
-from .repositories import SqlAccounts, SqlMaintenance, SqlRegistrations, SqlSessions
+from .repositories import SqlAccounts, SqlMaintenance, SqlRegistrations, SqlSecurity, SqlSessions
 
 
 @dataclass(slots=True)
@@ -22,6 +23,7 @@ class SqlUnitOfWork:
     maintenance: MaintenanceRepository
     accounts: AccountRepository
     registrations: RegistrationRepository
+    security: SecurityRepository
     sessions: SessionRepository
 
     async def commit(self) -> None:
@@ -39,6 +41,7 @@ async def transaction(sessions: async_sessionmaker[AsyncSession]) -> AsyncGenera
             maintenance=SqlMaintenance(session),
             accounts=SqlAccounts(session),
             registrations=SqlRegistrations(session),
+            security=SqlSecurity(session),
             sessions=SqlSessions(session),
         )
 

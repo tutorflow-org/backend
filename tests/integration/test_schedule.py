@@ -264,7 +264,8 @@ async def test_patch_does_not_replace_student_or_clear_omitted_fields(case):
 
     changed = await case.update_lesson(saved["id"], {"price": 1000}, key)
 
-    assert changed.json() == saved | {"price": 1000}
+    assert changed.json()["version"] != saved["version"]
+    assert changed.json() == saved | {"price": 1000, "version": changed.json()["version"]}
     assert (await case.update_lesson(saved["id"], {"price": 10}, key)).status_code == 409
 
 
@@ -288,3 +289,77 @@ async def test_replay_preserves_the_original_offset_and_creates_only_one_lesson(
     assert retry.json() == first.json()
     assert changed.status_code == 409
     assert (await case.client.get("/api/lessons")).json() == [first.json()]
+
+
+@pytest.mark.br(id="BR-057")
+async def test_correcting_completed_lesson_keeps_payment_until_it_becomes_free(case):
+    await case.register()
+
+    body = {
+        "student_id": await case.add_student(),
+        "starts_at": "2026-11-29T17:00Z",
+        "duration": 60,
+        "price": 1500,
+    }
+    lesson = (await case.command("/api/lessons", body)).json()["id"]
+    path = f"/api/lessons/{lesson}"
+
+    await case.command(path + "/complete")
+
+    payment = (await case.command(path + "/mark-paid")).json()
+    changed = (
+        await case.update_lesson(lesson, {"starts_at": "2026-11-30T12:00Z", "price": 1800})
+    ).json()
+
+    assert changed["status"] == "completed" and not changed["requires_mark"]
+    assert changed["paid_on"] == "2026-12-01" and changed["payment_version"] == payment["version"]
+    assert (await case.client.get("/api/finances/paid?month=2026-12")).json()["total"] == 1800
+
+    restore = {"status": "completed", "version": changed["version"]}
+    restored = await case.command(path + "/restore", restore)
+
+    assert restored.json()["requires_mark"] and restored.json()["paid_on"] == "2026-12-01"
+
+    free = (await case.update_lesson(lesson, {"price": 0})).json()
+
+    assert free["paid_on"] is None and free["payment_version"] is None
+    assert (await case.update_lesson(lesson, {"price": 1300})).json()["paid_on"] is None
+    assert (await case.client.get("/api/finances/paid?month=2026-12")).json()["total"] == 0
+
+
+@pytest.mark.br(id="BR-057")
+@pytest.mark.br(id="BR-015")
+async def test_restore_safeguards_specific_cancellation_and_checks_new_overlap(case):
+    await case.register()
+
+    body = {
+        "student_id": await case.add_student(),
+        "starts_at": "2026-12-03T17:00Z",
+        "duration": 60,
+        "price": 1500,
+    }
+    lesson = (await case.command("/api/lessons", body)).json()["id"]
+    path = f"/api/lessons/{lesson}"
+    key = str(uuid4())
+    cancelled = (await case.command(path + "/cancel", key=key)).json()
+    restore = {"status": "cancelled", "version": cancelled["version"]}
+
+    assert (await case.command(path + "/restore", restore)).json()["status"] == "planned"
+
+    newer = (await case.command(path + "/cancel")).json()
+
+    assert (await case.command(path + "/cancel", key=key)).status_code == 409
+    assert (await case.command(path + "/restore", restore)).status_code == 409
+    assert (await case.command("/api/lessons", body)).status_code == 201
+
+    restore["version"] = newer["version"]
+    blocked = await case.command(path + "/restore", restore)
+
+    assert blocked.status_code == 409 and blocked.json()["code"] == "lesson_overlap"
+    assert (await case.client.get(path)).json() == newer
+
+    accepted = await case.command(
+        path + "/restore", restore | {"confirmed_overlaps": blocked.json()["conflicts"]}
+    )
+
+    assert accepted.json()["status"] == "planned"

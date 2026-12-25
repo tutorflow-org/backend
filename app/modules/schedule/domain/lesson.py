@@ -77,19 +77,21 @@ class LessonEdit:
     price: int | None
     following: bool
 
-    def validate(self, in_series: bool) -> None:
-        if self.following and not in_series:
+    def validate(self, in_series: bool, weekly_change: bool = False) -> None:
+        if (self.following and not in_series) or (weekly_change and not self.following):
             raise InvalidLessonError("invalid_scope")
 
-        if self.starts_at is None and self.duration is None and self.price is None:
+        if (
+            self.starts_at is None
+            and self.duration is None
+            and self.price is None
+            and not weekly_change
+        ):
             raise InvalidLessonError("empty_update")
 
     def revised_price(self, price: int, paid: bool) -> int:
         if self.price is None or (self.following and paid):
             return price
-
-        if paid and self.price == 0:
-            raise InvalidLessonError("payment_exists")
 
         return self.price
 

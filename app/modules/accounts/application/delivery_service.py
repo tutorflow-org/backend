@@ -2,7 +2,7 @@
 
 import asyncio
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Coroutine
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from uuid import UUID, uuid4
@@ -69,6 +69,7 @@ class DeliveryService:
     codes: RegistrationCodes
     mailbox: Mailbox
     now: Callable[[], datetime]
+    resume_security: Callable[[], Coroutine[object, object, None]]
 
     async def deliver(self, request: RegistrationRecord) -> None:
         if request.pending_id is None or request.target_id is None:
@@ -141,5 +142,7 @@ class DeliveryService:
             await tx.commit()
 
         async with asyncio.TaskGroup() as group:
+            group.create_task(self.resume_security())
+
             for request in claimed:
                 group.create_task(self._recover(request))

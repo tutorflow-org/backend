@@ -1,8 +1,9 @@
 """Карточки учеников с отдельным ключом владельца."""
 
+from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import CheckConstraint, ForeignKey, String, UniqueConstraint, select
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, String, UniqueConstraint, select
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import Base, Timestamps
@@ -22,8 +23,9 @@ class StudentRow(Timestamps, Base):
     price: Mapped[int | None]
     contacts: Mapped[bytes | None]
     notes: Mapped[bytes | None]
+    archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
-student_directory = select(StudentRow.id, StudentRow.tutor_id, StudentRow.name).subquery(
-    "student_directory"
-)
+student_directory = select(
+    StudentRow.id, StudentRow.tutor_id, StudentRow.name, StudentRow.archived_at
+).subquery("student_directory")

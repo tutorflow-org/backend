@@ -1,6 +1,6 @@
 """Правила карточки ученика."""
 
-from .student import InvalidStudentError, Student
+from .student import InvalidStudentError, Student, validate_transition
 
 
-__all__ = ["InvalidStudentError", "Student"]
+__all__ = ["InvalidStudentError", "Student", "validate_transition"]

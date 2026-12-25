@@ -91,7 +91,11 @@ async def lifespan(
 
         student_key = key.get_secret_value() if key else None
         student_service = students.create_students(
-            sessions, student_key, settings.code_secret.get_secret_value()
+            sessions,
+            student_key,
+            settings.code_secret.get_secret_value(),
+            now,
+            schedule.calendar_factory(finance.payment_dates),
         )
         lesson_service = schedule.create_schedule(
             sessions,

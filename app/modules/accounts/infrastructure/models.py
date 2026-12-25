@@ -80,3 +80,32 @@ class LoginAttemptRow(Base):
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), index=True
     )
     blocked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class SecurityMailRow(Timestamps, Base):
+    __tablename__ = "account_security_mail"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    kind: Mapped[str] = mapped_column(String(24))
+    email: Mapped[str] = mapped_column(String(320))
+    account_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("accounts.id", ondelete="CASCADE"), index=True
+    )
+    session_digest: Mapped[str | None] = mapped_column(String(64))
+    code_id: Mapped[UUID | None]
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    failures: Mapped[int]
+    pending_id: Mapped[UUID | None]
+    retry_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)
+    attempt: Mapped[int]
+
+
+Index("ix_account_security_mail_updated_at", SecurityMailRow.updated_at)
+Index(
+    "uq_account_security_code",
+    SecurityMailRow.kind,
+    SecurityMailRow.email,
+    unique=True,
+    postgresql_where=SecurityMailRow.kind.in_(("reset", "email")),
+    sqlite_where=SecurityMailRow.kind.in_(("reset", "email")),
+)

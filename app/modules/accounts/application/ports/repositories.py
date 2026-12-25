@@ -64,6 +64,12 @@ class SessionRecord:
 
 
 class AccountRepository(Protocol):
+    async def find_email(self, account_id: UUID) -> str | None: ...
+
+    async def save_password(self, account_id: UUID, password_hash: str) -> None: ...
+
+    async def save_email(self, account_id: UUID, email: str) -> None: ...
+
     async def find_action(self, account_id: UUID, key: UUID) -> tuple[str, UUID] | None: ...
 
     async def lock_email(self, email: str) -> None: ...
@@ -116,6 +122,8 @@ class MaintenanceRepository(Protocol):
 
 
 class SessionRepository(Protocol):
+    async def revoke_sessions(self, account_id: UUID, keep: str | None) -> None: ...
+
     def add(self, digest: str, session: SessionRecord) -> None: ...
 
     async def find(self, digest: str, *, for_update: bool) -> SessionRecord | None: ...
@@ -123,3 +131,32 @@ class SessionRepository(Protocol):
     async def renew(self, digest: str, expires_at: datetime) -> None: ...
 
     async def delete(self, digest: str) -> None: ...
+
+
+@dataclass(frozen=True, slots=True)
+class SecurityMailRecord:
+    id: UUID
+    kind: str
+    email: str = field(repr=False)
+    account_id: UUID | None
+    session_digest: str | None = field(default=None, repr=False)
+    code_id: UUID | None = None
+    sent_at: datetime | None = None
+    failures: int = 0
+    pending_id: UUID | None = None
+    retry_at: datetime | None = None
+    attempt: int = 0
+
+
+class SecurityRepository(Protocol):
+    async def find_code(self, kind: str, email: str) -> SecurityMailRecord | None: ...
+
+    async def find_delivery(self, delivery_id: UUID) -> SecurityMailRecord | None: ...
+
+    async def claim_due(self, now: datetime, limit: int) -> list[SecurityMailRecord]: ...
+
+    async def save(self, request: SecurityMailRecord) -> None: ...
+
+    async def delete(self, request_id: UUID) -> None: ...
+
+    async def invalidate(self, account_id: UUID, *, except_email: str | None = None) -> None: ...

@@ -1,15 +1,17 @@
 """Занятия и ограничения принадлежности карточки репетитору."""
 
-from datetime import datetime
+from datetime import date, datetime, time
 from uuid import UUID
 
 from sqlalchemy import (
+    JSON,
     CheckConstraint,
     DateTime,
     ForeignKeyConstraint,
     Index,
     String,
     UniqueConstraint,
+    false,
     select,
 )
 from sqlalchemy.orm import Mapped, mapped_column
@@ -47,6 +49,37 @@ class LessonRow(Timestamps, Base):
     series_index: Mapped[int | None]
     series_timezone: Mapped[str | None] = mapped_column(String(128))
     status: Mapped[str] = mapped_column(String(16))
+    hidden_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    series_date: Mapped[date | None]
+    is_exception: Mapped[bool] = mapped_column(default=False, server_default=false())
+    revision: Mapped[UUID | None]
+
+
+class SeriesRow(Timestamps, Base):
+    __tablename__ = "lesson_series"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["tutor_id", "student_id"], ["students.tutor_id", "students.id"], ondelete="CASCADE"
+        ),
+        CheckConstraint("duration BETWEEN 1 AND 720", name="ck_series_duration"),
+        CheckConstraint("price BETWEEN 0 AND 999999", name="ck_series_price"),
+        Index("ix_series_active", "tutor_id", "hidden_at", "generated_until"),
+        Index("ix_series_student", "tutor_id", "student_id"),
+    )
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    tutor_id: Mapped[UUID]
+    student_id: Mapped[UUID]
+    timezone: Mapped[str] = mapped_column(String(128))
+    starts_on: Mapped[date]
+    starts_at: Mapped[time]
+    days: Mapped[list[int]] = mapped_column(JSON)
+    until: Mapped[date | None]
+    generated_until: Mapped[date]
+    next_index: Mapped[int]
+    excluded: Mapped[list[str]] = mapped_column(JSON)
+    duration: Mapped[int]
+    price: Mapped[int]
+    hidden_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 lesson_facts = select(
@@ -54,6 +87,8 @@ lesson_facts = select(
     LessonRow.tutor_id,
     LessonRow.student_id,
     LessonRow.starts_at,
+    LessonRow.ends_at,
+    LessonRow.hidden_at,
     LessonRow.price,
     LessonRow.status,
 ).subquery("lesson_facts")

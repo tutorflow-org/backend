@@ -3,10 +3,12 @@
 from dataclasses import dataclass
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..application.ports import StudentCard, StudentSummary
+from app.database import utc
+
+from ..application.ports import StudentCalendar, StudentCard, StudentSummary
 from .models import StudentRow
 from .private_fields import PrivateFields
 
@@ -16,6 +18,7 @@ class SqlStudents:
     session: AsyncSession
     tutor_id: UUID
     private: PrivateFields
+    calendar: StudentCalendar
 
     def add(self, card: StudentCard) -> None:
         self.session.add(
@@ -47,12 +50,37 @@ class SqlStudents:
             row.price,
             self.private.decrypt(row.contacts, self.tutor_id, row.id, "contacts"),
             self.private.decrypt(row.notes, self.tutor_id, row.id, "notes"),
+            utc(row.archived_at) if row.archived_at else None,
         )
 
-    async def list_students(self, offset: int, limit: int) -> list[StudentSummary]:
+    async def update(self, card: StudentCard, fields: set[str]) -> None:
+        values = {key: getattr(card, key) for key in fields}
+
+        for key in fields & {"contacts", "notes"}:
+            values[key] = self.private.encrypt(values[key], self.tutor_id, card.id, key)
+
+        await self.session.execute(
+            update(StudentRow)
+            .where(StudentRow.id == card.id, StudentRow.tutor_id == self.tutor_id)
+            .values(**values)
+        )
+
+    async def delete(self, student_id: UUID) -> None:
+        await self.session.execute(
+            delete(StudentRow).where(
+                StudentRow.id == student_id, StudentRow.tutor_id == self.tutor_id
+            )
+        )
+
+    async def list_students(self, offset: int, limit: int, archived: bool) -> list[StudentSummary]:
         query = (
             select(StudentRow.id, StudentRow.name, StudentRow.duration, StudentRow.price)
-            .where(StudentRow.tutor_id == self.tutor_id)
+            .where(
+                StudentRow.tutor_id == self.tutor_id,
+                StudentRow.archived_at.is_not(None)
+                if archived
+                else StudentRow.archived_at.is_(None),
+            )
             .order_by(StudentRow.id.desc())
             .offset(offset)
             .limit(limit)

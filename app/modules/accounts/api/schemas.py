@@ -4,7 +4,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, SecretStr, StrictBool
 
-from ..application import Login, ProfileChanges, StartRegistration
+from ..application import Login, NewPassword, ProfileChanges, StartRegistration
 
 
 class RegisterTutor(BaseModel):
@@ -78,3 +78,46 @@ class ProfileView(BaseModel):
 class Receipt(BaseModel):
     action: str
     result_id: UUID
+
+
+class SecurityEmail(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    email: EmailStr
+
+
+class ConfirmEmailChange(SecurityEmail):
+    code: str = Field(pattern=r"^[0-9]{6}$", repr=False)
+
+
+class StartEmailChange(SecurityEmail):
+    current_password: SecretStr = Field(min_length=1, max_length=128)
+
+
+class PasswordFields(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    password: SecretStr = Field(min_length=10, max_length=128)
+    password_confirmation: SecretStr = Field(min_length=1, max_length=128)
+
+    def command(self) -> NewPassword:
+        return NewPassword(
+            self.password.get_secret_value(), self.password_confirmation.get_secret_value()
+        )
+
+
+class ConfirmPasswordReset(PasswordFields):
+    email: EmailStr
+    code: str = Field(pattern=r"^[0-9]{6}$", repr=False)
+
+
+class ChangePassword(PasswordFields):
+    current_password: SecretStr = Field(min_length=1, max_length=128)
+
+
+class SecurityMessage(BaseModel):
+    message: str
+
+
+class SecurityCodeSent(SecurityMessage):
+    retry_after: int
