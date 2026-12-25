@@ -1,7 +1,7 @@
 """Сборка хранилища и сервиса карточек учеников."""
 
 import hmac
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncGenerator, Callable
 from contextlib import asynccontextmanager
 from datetime import datetime
 from uuid import UUID
@@ -44,7 +44,7 @@ def create_students(
 
 
     @asynccontextmanager
-    async def open_access() -> AsyncIterator[StudentAccess]:
+    async def open_access() -> AsyncGenerator[StudentAccess]:
         async with sessions() as session:
             yield StudentAccess(SqlConnections(session, private, adapters), session.commit)
 
