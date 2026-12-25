@@ -24,6 +24,13 @@ class LessonRow(Timestamps, Base):
             ["tutor_id", "student_id"], ["students.tutor_id", "students.id"], ondelete="CASCADE"
         ),
         UniqueConstraint("tutor_id", "id", name="uq_lessons_tutor_id"),
+        UniqueConstraint("tutor_id", "series_id", "series_index", name="uq_lessons_occurrence"),
+        CheckConstraint(
+            "(series_id IS NULL AND series_index IS NULL AND series_timezone IS NULL) OR "
+            "(series_id IS NOT NULL AND series_index IS NOT NULL AND series_index >= 0 "
+            "AND series_timezone IS NOT NULL)",
+            name="ck_lessons_occurrence",
+        ),
         Index("ix_lessons_calendar", "tutor_id", "starts_at", "id"),
         Index("ix_lessons_student", "tutor_id", "student_id", "starts_at"),
         CheckConstraint("starts_at < ends_at", name="ck_lessons_interval"),
@@ -36,6 +43,9 @@ class LessonRow(Timestamps, Base):
     starts_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     ends_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     price: Mapped[int]
+    series_id: Mapped[UUID | None]
+    series_index: Mapped[int | None]
+    series_timezone: Mapped[str | None] = mapped_column(String(128))
     status: Mapped[str] = mapped_column(String(16))
 
 

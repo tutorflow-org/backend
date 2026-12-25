@@ -211,11 +211,15 @@ async def test_profile_owner_cannot_be_chosen(case):
 
 @pytest.mark.parametrize(
     "change",
-    [{"password_confirmation": "другая строка"}, {"role": "student"}],
-    ids=["mismatch", "forged-role"],
+    [
+        pytest.param(
+            {"password_confirmation": "другая строка"},
+            marks=pytest.mark.br(id="BR-053"),
+            id="mismatch",
+        ),
+        pytest.param({"role": "student"}, marks=pytest.mark.br(id="BR-001"), id="forged-role"),
+    ],
 )
-@pytest.mark.br(id="BR-001")
-@pytest.mark.br(id="BR-053")
 async def test_invalid_registration_has_no_side_effects_or_secret_echo(case, change):
     error = await case.client.post("/api/registrations", json=case.signup() | change)
 

@@ -54,7 +54,7 @@ def main(directory: Path) -> None:
         print(f"{key} {checked}/{total} ({checked / total:.1%})")
 
     for rule, tests in report["approved"].items():
-        print(f"{rule} · {len(tests)} проверок · согласовано")
+        print(f"{rule} · согласовано · {len(tests)}")
 
     if summary := os.getenv("GITHUB_STEP_SUMMARY"):
         with Path(summary).open("a", encoding="utf-8") as output:
@@ -70,6 +70,11 @@ def main(directory: Path) -> None:
 
             for rule, tests in report["approved"].items():
                 print(f"| {rule} | {len(tests)} |", file=output)
+
+    missing = [key for key, tests in report["approved"].items() if not tests]
+
+    if missing:
+        raise ValueError(f"Нет проверок согласованных правил {', '.join(missing)}")
 
 
 if __name__ == "__main__":

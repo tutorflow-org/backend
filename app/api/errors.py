@@ -77,6 +77,8 @@ FIELD_NAMES = frozenset(
         "notes",
         "student_id",
         "starts_at",
+        "weekly",
+        "scope",
         "start",
         "end",
         "month",

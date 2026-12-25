@@ -27,7 +27,7 @@ class SqlLessons:
             select(student.name).where(student.tutor_id == self.tutor_id, student.id == student_id)
         )
 
-    async def overlaps(self, start: datetime, end: datetime) -> list[Slot]:
+    async def candidates(self, start: datetime, end: datetime) -> list[Slot]:
         query = (
             select(LessonRow.id, LessonRow.starts_at, LessonRow.ends_at)
             .where(
@@ -75,6 +75,9 @@ class SqlLessons:
             row.status,
             paid_on,
             version,
+            row.series_id,
+            row.series_index,
+            row.series_timezone,
         )
 
     async def find(self, lesson_id: UUID) -> LessonRecord | None:
@@ -94,7 +97,38 @@ class SqlLessons:
                 ends_at=lesson.ends_at,
                 price=lesson.price,
                 status=lesson.status,
+                series_id=lesson.series_id,
+                series_index=lesson.series_index,
+                series_timezone=lesson.series_timezone,
             )
+        )
+
+    async def following(self, series_id: UUID, index: int) -> list[LessonRecord]:
+        query = (
+            self._query()
+            .where(
+                LessonRow.series_id == series_id,
+                LessonRow.series_index > index,
+            )
+            .order_by(LessonRow.series_index)
+        )
+
+        return [self._record(*row) for row in await self.session.execute(query)]
+
+    async def update_lessons(self, lessons: list[LessonRecord]) -> None:
+        await self.session.execute(
+            update(LessonRow)
+            .where(LessonRow.tutor_id == self.tutor_id)
+            .execution_options(synchronize_session=False),
+            [
+                {
+                    "id": lesson.id,
+                    "starts_at": lesson.starts_at,
+                    "ends_at": lesson.ends_at,
+                    "price": lesson.price,
+                }
+                for lesson in lessons
+            ],
         )
 
     async def set_status(self, lesson_id: UUID, status: str) -> None:

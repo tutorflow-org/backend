@@ -10,7 +10,7 @@ from app.api.parameters import CommandKey, Offset
 from app.modules.accounts import TutorDep
 
 from .dependencies import LessonDep
-from .schemas import LessonInput, LessonResponse, Timestamp
+from .schemas import LessonInput, LessonResponse, LessonUpdate, Timestamp
 
 
 router = APIRouter(prefix="/lessons", tags=["Расписание"])
@@ -19,7 +19,7 @@ router = APIRouter(prefix="/lessons", tags=["Расписание"])
 @router.post(
     "",
     operation_id="createLesson",
-    summary="Запланировать занятие",
+    summary="Запланировать занятие или еженедельную серию и получить первое занятие",
     status_code=201,
     responses=response_spec(401, 403, 404, 409, 422),
 )
@@ -69,3 +69,29 @@ async def complete_lesson(
     lesson_id: UUID, key: CommandKey, tutor: TutorDep, service: LessonDep
 ) -> LessonResponse:
     return LessonResponse.model_validate(await service.complete_lesson(tutor.id, lesson_id, key))
+
+
+@router.patch(
+    "/{lesson_id}",
+    operation_id="updateLesson",
+    summary="Изменить занятие или это и последующие занятия",
+    responses=response_spec(401, 403, 404, 409, 422),
+)
+async def update_lesson(
+    lesson_id: UUID, body: LessonUpdate, key: CommandKey, tutor: TutorDep, service: LessonDep
+) -> LessonResponse:
+    return LessonResponse.model_validate(
+        await service.update_lesson(tutor.id, lesson_id, key, body.command())
+    )
+
+
+@router.post(
+    "/{lesson_id}/cancel",
+    operation_id="cancelLesson",
+    summary="Отменить одно занятие с сохранением истории",
+    responses=response_spec(401, 403, 404, 409, 422),
+)
+async def cancel_lesson(
+    lesson_id: UUID, key: CommandKey, tutor: TutorDep, service: LessonDep
+) -> LessonResponse:
+    return LessonResponse.model_validate(await service.cancel_lesson(tutor.id, lesson_id, key))

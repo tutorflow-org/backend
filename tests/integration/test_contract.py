@@ -27,6 +27,8 @@ async def test_public_api_contract(case):
         "getLesson",
         "listLessons",
         "completeLesson",
+        "cancelLesson",
+        "updateLesson",
         "markLessonPaid",
         "clearLessonPayment",
         "changePaymentDate",

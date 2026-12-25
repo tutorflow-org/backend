@@ -85,6 +85,13 @@ class Case:
             path, json=body, headers={"Idempotency-Key": key or str(uuid4())}
         )
 
+    async def update_lesson(self, lesson_id, changes, key=None):
+        return await self.client.patch(
+            f"/api/lessons/{lesson_id}",
+            json=changes,
+            headers={"Idempotency-Key": key or str(uuid4())},
+        )
+
     async def add_student(self, name="Саша"):
         response = await self.command(
             "/api/students", {"name": name, "duration": 45, "price": 1300}
