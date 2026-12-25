@@ -6,6 +6,8 @@ from app.modules.students.domain import InvalidStudentError
 from app.modules.students.domain.student import Student
 
 
+@pytest.mark.br(id="BR-008")
+@pytest.mark.br(id="BR-009")
 def test_optional_price_does_not_make_student_free():
     assert Student("  Саша  ").name == "Саша"
     assert Student("Саша").price is None
@@ -22,7 +24,10 @@ def test_optional_price_does_not_make_student_free():
         ("Саша", 60, -1),
         ("Саша", 45, 1000000),
     ],
+    ids=["blank-name", "zero-length", "over-twelve-hours", "negative-price", "price-limit"],
 )
+@pytest.mark.br(id="BR-008")
+@pytest.mark.br(id="BR-009")
 def test_invalid_student_terms(name, duration, price):
     with pytest.raises(InvalidStudentError):
         Student(name, duration, price)

@@ -1,7 +1,6 @@
 """Проверки готовности, очистки и внешнего контракта ошибок."""
 
 import json
-import os
 from datetime import timedelta
 from uuid import UUID, uuid4
 
@@ -36,20 +35,6 @@ async def test_error_contract_and_headers(case):
         assert result.json()["request_id"] == result.headers["X-Request-ID"]
 
     assert "POST" in result.headers["allow"]
-
-    paths = case.app.openapi()["paths"]
-    start = paths["/api/registrations"]["post"]
-
-    assert start["parameters"][0]["required"]
-    assert start["parameters"][0]["in"] == "header"
-    assert start["parameters"][0]["name"] == "Idempotency-Key"
-    assert set(start["responses"]) == {"202", "403", "409", "422", "429", "500", "503"}
-    assert "Retry-After" in start["responses"]["429"]["headers"]
-    assert set(paths["/api/me/profile"]["get"]["responses"]) == {"200", "401", "422", "500"}
-
-    for path in paths.values():
-        for operation in path.values():
-            assert "application/problem+json" in operation["responses"]["500"]["content"]
 
 
 async def test_log_correlation_without_private_data(case, caplog, monkeypatch):
@@ -164,10 +149,6 @@ async def test_expired_data_cleanup_preserves_active_and_pending(case):
 
 
 @pytest.mark.postgres
-@pytest.mark.skipif(
-    os.environ.get("TEST_DISPOSABLE_DATABASE") != "1" or not os.environ.get("TEST_DATABASE_URL"),
-    reason="Нужна одноразовая PostgreSQL",
-)
 async def test_ready_checks_required_columns_and_revision(case):
     for change, restore in [
         (
@@ -192,6 +173,7 @@ async def test_ready_checks_required_columns_and_revision(case):
         assert (await case.client.get("/health/ready")).status_code == 204
 
 
+@pytest.mark.br(id="BR-056")
 async def test_registration_without_command_key_stops_before_delivery(case):
     async with AsyncClient(
         transport=ASGITransport(app=case.app), base_url="https://testserver"

@@ -1,7 +1,6 @@
 """Регрессии по доставке, конкурирующим вкладкам и повтору команд."""
 
 import asyncio
-import os
 from contextlib import aclosing
 from datetime import timedelta
 from smtplib import SMTPDataError
@@ -24,6 +23,7 @@ def command_key():
     return {"Idempotency-Key": str(uuid4())}
 
 
+@pytest.mark.br(id="BR-005")
 async def test_failed_second_form_preserves_first_password_and_code(case):
     original = await case.start()
     case.clock.value += timedelta(seconds=61)
@@ -36,6 +36,7 @@ async def test_failed_second_form_preserves_first_password_and_code(case):
     assert (await case.client.post("/api/sessions", json=case.login())).status_code == 200
 
 
+@pytest.mark.br(id="BR-056")
 async def test_repeat_key_replays_only_same_command_and_never_issues_session(case):
     start = command_key()
     first = await case.client.post(START, json=case.signup(), headers=start)
@@ -85,6 +86,7 @@ async def test_repeat_key_replays_only_same_command_and_never_issues_session(cas
     assert (await case.client.get("/api/me/profile")).status_code == 401
 
 
+@pytest.mark.br(id="BR-005")
 async def test_confirm_wins_during_resend(case, monkeypatch):
     original = await case.start()
     case.clock.value += timedelta(seconds=61)
@@ -111,7 +113,7 @@ async def test_confirm_wins_during_resend(case, monkeypatch):
     assert task.result().json()["code"] == "registration_ended"
 
 
-@pytest.mark.parametrize("unknown", [False, True])
+@pytest.mark.parametrize("unknown", [False, True], ids=["cancelled", "lost-reply"])
 async def test_cancel_or_missing_mail_reply_recovers_same_delivery(case, monkeypatch, unknown):
     messages = []
     entered = asyncio.Event()
@@ -162,6 +164,7 @@ async def test_cancel_or_missing_mail_reply_recovers_same_delivery(case, monkeyp
     assert (await case.client.post(CONFIRM, json=body)).status_code == 201
 
 
+@pytest.mark.br(id="BR-005")
 async def test_stale_delivery_cannot_overwrite_newer_form(case, monkeypatch):
     entered, release = asyncio.Event(), asyncio.Event()
 
@@ -214,9 +217,6 @@ async def test_smtp_close_failure_is_not_rejection(case):
 
 
 @pytest.mark.postgres
-@pytest.mark.skipif(
-    not os.environ.get("TEST_DATABASE_URL"), reason="Для этой проверки нужна PostgreSQL"
-)
 async def test_two_workers_process_each_due_letter_once(case, monkeypatch):
     await case.register()
 
@@ -267,6 +267,8 @@ async def test_two_workers_process_each_due_letter_once(case, monkeypatch):
     assert sorted(seen) == sorted(ids)
 
 
+@pytest.mark.br(id="BR-005")
+@pytest.mark.br(id="BR-056")
 async def test_repeated_wrong_code_counts_once(case):
     data = await case.start()
     wrong = {**data, "code": "111111" if data["code"] != "111111" else "222222"}

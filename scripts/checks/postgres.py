@@ -6,6 +6,7 @@ import secrets
 import subprocess
 import sys
 from http.client import HTTPConnection
+from pathlib import Path
 from time import sleep
 
 import psycopg
@@ -106,7 +107,7 @@ def _image_check(image: str, container: str, password: str) -> None:
         docker("stop", "--time", "5", app)
 
 
-def check(image: str | None) -> None:
+def check(image: str | None, reports: Path | None) -> None:
     password = secrets.token_hex(24)
     container = docker(
         "run",
@@ -197,9 +198,17 @@ def check(image: str | None) -> None:
         for args in (("downgrade", "base"), ("upgrade", "head")):
             subprocess.run(["alembic", *args], check=True, env=env)
 
-        subprocess.run(
-            [sys.executable, "-m", "pytest", "tests/integration", "--tb=short"], check=True, env=env
-        )
+        command = [sys.executable, "-m"]
+
+        if reports:
+            command.extend(["coverage", "run", "--append", "-m"])
+
+        command.extend(["pytest", "tests/integration"])
+
+        if reports:
+            command.extend(["--junitxml", str(reports / "integration.xml"), "--durations=5"])
+
+        subprocess.run(command, check=True, env=env)
     finally:
         docker("stop", "--time", "2", container)
 
@@ -208,4 +217,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
 
     parser.add_argument("--image")
-    check(parser.parse_args().image)
+    parser.add_argument("--reports", type=Path)
+
+    options = parser.parse_args()
+
+    check(options.image, options.reports)

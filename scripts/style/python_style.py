@@ -201,9 +201,7 @@ def format_source(source):
     protected = _protected_lines(tree, lines, comments)
     result = _apply_gaps(lines, gaps, comments, protected)
 
-    if ast.dump(ast.parse(result), include_attributes=False) != ast.dump(
-        tree, include_attributes=False
-    ):
+    if result != source and not ast.compare(tree, ast.parse(result)):
         raise ValueError("Оформление изменило синтаксическое дерево")
 
     return result

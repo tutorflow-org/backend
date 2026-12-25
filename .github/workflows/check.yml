@@ -22,4 +22,4 @@ jobs:
       - name: Build and verify the production image
         run: |
           docker build --iidfile "$RUNNER_TEMP/backend.id" .
-          uv run --locked --group postgres python scripts/check-postgres.py --image "$(cat "$RUNNER_TEMP/backend.id")"
+          uv run --locked --group postgres python -m scripts.checks.postgres --image "$(cat "$RUNNER_TEMP/backend.id")"

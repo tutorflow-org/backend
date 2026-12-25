@@ -7,7 +7,9 @@ from uuid import uuid4
 import pytest
 
 
-async def test_lesson_flow_and_owner(case):
+@pytest.mark.br(id="BR-009")
+@pytest.mark.br(id="BR-052")
+async def test_invalid_time_or_terms_never_reserve_a_slot(case):
     await case.register()
 
     student_id = await case.add_student()
@@ -45,6 +47,23 @@ async def test_lesson_flow_and_owner(case):
         assert invalid_period.status_code == 422
         assert invalid_period.json()["fields"]
 
+    assert (await client.get("/api/lessons")).json() == []
+
+
+@pytest.mark.br(id="BR-012")
+@pytest.mark.br(id="BR-016")
+async def test_calendar_boundaries_and_completion(case):
+    await case.register()
+
+    student_id = await case.add_student()
+    body = {
+        "student_id": student_id,
+        "starts_at": "2026-12-01T06:00:00+07:00",
+        "duration": 60,
+        "price": 0,
+    }
+    client = case.client
+    key = str(uuid4())
     case.clock.value -= timedelta(seconds=1)
     result = await case.command("/api/lessons", body, key)
 
@@ -68,9 +87,23 @@ async def test_lesson_flow_and_owner(case):
 
     assert done.json()["status"] == "completed" and not done.json()["requires_mark"]
     assert (await case.command("/api/lessons", body, key)).json() == done.json()
-    client.cookies.clear()
-    await case.sign_in()
     assert (await client.get(path)).json() == done.json()
+
+
+@pytest.mark.br(id="BR-012")
+async def test_other_tutor_cannot_read_or_complete_lesson(case):
+    await case.register()
+
+    client = case.client
+    body = {
+        "student_id": await case.add_student(),
+        "starts_at": "2026-12-01T06:00:00+07:00",
+        "duration": 60,
+        "price": 0,
+    }
+    lesson = await case.command("/api/lessons", body)
+    path = "/api/lessons/" + lesson.json()["id"]
+
     client.cookies.clear()
 
     case.email = f"other-{uuid4().hex}@example.com"
@@ -82,6 +115,7 @@ async def test_lesson_flow_and_owner(case):
     assert (await client.get("/api/lessons")).json() == []
 
 
+@pytest.mark.br(id="BR-015")
 async def test_only_confirm_known_overlaps(case):
     await case.register()
 
@@ -118,6 +152,7 @@ async def test_only_confirm_known_overlaps(case):
 
 
 @pytest.mark.postgres
+@pytest.mark.br(id="BR-015")
 async def test_parallel_planning_warns_the_second_writer(case):
     await case.register()
 
