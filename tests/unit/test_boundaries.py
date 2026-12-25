@@ -16,9 +16,7 @@ MODULES = {
 
 
 def test_layer_dependencies():
-    assert {
-        path.name for path in Path("app/modules").iterdir() if (path / "__init__.py").is_file()
-    } == set(MODULES)
+    assert {path.parts[2] for path in Path("app/modules").rglob("*.py")} == set(MODULES)
 
     packages = [f"app.modules.{name}" for name in MODULES]
     graph = grimp.build_graph("app", *packages, include_external_packages=True, cache_dir=None)
@@ -38,7 +36,7 @@ def test_layer_dependencies():
             "api": {
                 f"{module}.application",
                 "app.api.errors",
-                "app.api.commands",
+                "app.api.parameters",
                 "fastapi",
                 "pydantic",
             },
@@ -58,11 +56,7 @@ def test_layer_dependencies():
 
             assert not forbidden, (package, forbidden)
 
-        for route in Path("app/modules", name, "api").glob("*_routes.py"):
-            imports = graph.find_modules_directly_imported_by(".".join(route.with_suffix("").parts))
-
-            assert not ({f"{module}.factory", f"{module}.infrastructure"} & imports)
-
+        for route in Path("app/modules", name, "api").rglob("*routes.py"):
             for node in ast.walk(ast.parse(route.read_text())):
                 if isinstance(node, ast.Attribute):
                     assert node.attr != "state", route

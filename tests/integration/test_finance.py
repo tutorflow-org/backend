@@ -93,11 +93,14 @@ async def test_prepaid_correction_and_stale_clear(case):
 
 
     assert (await change("2027-01-02")).status_code == 422
+    assert (await change("2026-W52-3")).status_code == 422
 
     updated = (await change("2026-12-30")).json()
 
     assert updated["paid_on"] == "2026-12-30"
     assert (await client.get("/api/finances/paid")).json()["total"] == 0
+    assert (await client.patch("/api/me/profile", json={"timezone": "UTC"})).status_code == 200
+    assert (await client.get("/api/finances/paid")).json()["total"] == 1500
     assert (await case.command(path + "/clear-payment", confirmation)).status_code == 409
     assert (await case.command(path + "/mark-paid", key=mark_key)).json() == updated
 

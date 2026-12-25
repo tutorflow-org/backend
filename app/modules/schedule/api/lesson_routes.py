@@ -4,14 +4,13 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Query
-from pydantic import AwareDatetime
 
-from app.api.commands import CommandKey
 from app.api.errors import response_spec
+from app.api.parameters import CommandKey, Offset
 from app.modules.accounts import TutorDep
 
 from .dependencies import LessonDep
-from .schemas import LessonInput, LessonResponse
+from .schemas import LessonInput, LessonResponse, Timestamp
 
 
 router = APIRouter(prefix="/lessons", tags=["Расписание"])
@@ -39,10 +38,10 @@ async def create_lesson(
 async def list_lessons(
     tutor: TutorDep,
     service: LessonDep,
-    start: AwareDatetime | None = None,
-    end: AwareDatetime | None = None,
+    start: Timestamp | None = None,
+    end: Timestamp | None = None,
     student_id: UUID | None = None,
-    offset: Annotated[int, Query(ge=0)] = 0,
+    offset: Offset = 0,
     limit: Annotated[int, Query(ge=1, le=200)] = 100,
 ) -> list[LessonResponse]:
     rows = await service.list_lessons(tutor.id, start, end, student_id, offset, limit)

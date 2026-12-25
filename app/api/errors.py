@@ -24,6 +24,21 @@ class Failure:
     conflicts: list[dict[str, str]] | None = None
 
 
+type ErrorDetails = tuple[int, str, str | None]
+
+
+def rejected_response(
+    request: Request,
+    reason: str,
+    details: ErrorDetails,
+    retry_after: int | None = None,
+) -> JSONResponse:
+    status, message, field = details
+    fields = {field: message} if field else None
+
+    return problem_response(request, Failure(status, reason, message, fields), retry_after)
+
+
 def problem_response(
     request: Request, failure: Failure, retry_after: int | None = None
 ) -> JSONResponse:
@@ -62,6 +77,13 @@ FIELD_NAMES = frozenset(
         "notes",
         "student_id",
         "starts_at",
+        "start",
+        "end",
+        "month",
+        "offset",
+        "limit",
+        "version",
+        "X-Timezone",
         "paid_on",
         "lesson_id",
         "password",

@@ -23,7 +23,7 @@ class CreateStudent:
     notes: str | None = field(default=None, repr=False)
 
 
-async def _get(repo: StudentRepository, student_id: UUID) -> StudentCard:
+async def _get_student(repo: StudentRepository, student_id: UUID) -> StudentCard:
     card = await repo.find(student_id)
 
     if card is None:
@@ -50,7 +50,7 @@ class StudentService:
             previous = await tx.replay(key, "createStudent", asdict(command))
 
             if previous is not None:
-                return await _get(tx.repository, previous)
+                return await _get_student(tx.repository, previous)
 
             card = StudentCard(
                 uuid7(),
@@ -68,7 +68,7 @@ class StudentService:
 
     async def get_student(self, tutor_id: UUID, student_id: UUID) -> StudentCard:
         async with self.transaction(tutor_id) as tx:
-            return await _get(tx.repository, student_id)
+            return await _get_student(tx.repository, student_id)
 
     async def list_students(self, tutor_id: UUID, offset: int, limit: int) -> list[StudentSummary]:
         async with self.transaction(tutor_id) as tx:

@@ -1,5 +1,6 @@
 """Сохранение ручной оплаты, исправление даты и снятие отметки."""
 
+import asyncio
 from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from datetime import date, datetime
@@ -50,6 +51,9 @@ class PaymentService:
     transaction: TransactionFactory
     now: Callable[[], datetime]
 
+    async def _today(self, timezone: str | None) -> date:
+        return await asyncio.to_thread(local_day, self.now(), timezone)
+
     async def update_payment(
         self, tutor_id: UUID, lesson_id: UUID, key: UUID, command: PaymentCommand
     ) -> PaymentRecord:
@@ -80,7 +84,7 @@ class PaymentService:
             try:
                 match command:
                     case MarkPaid():
-                        day = payment.mark(local_day(self.now(), command.timezone))
+                        day = payment.mark(await self._today(command.timezone))
                     case ClearPayment():
                         payment.check_current(command.version, command.price)
 
@@ -90,7 +94,7 @@ class PaymentService:
                             command.version,
                             command.price,
                             command.paid_on,
-                            local_day(self.now(), command.timezone),
+                            await self._today(command.timezone),
                         )
             except InvalidPaymentError as error:
                 raise OperationRejectedError(str(error)) from error
@@ -106,7 +110,7 @@ class PaymentService:
         self, tutor_id: UUID, month: str | None, timezone: str | None, offset: int, limit: int
     ) -> Ledger:
         try:
-            period = payment_month(month, local_day(self.now(), timezone))
+            period = payment_month(month, await self._today(timezone))
         except InvalidPaymentError as error:
             raise OperationRejectedError(str(error)) from error
 

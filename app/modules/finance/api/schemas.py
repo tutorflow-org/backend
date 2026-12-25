@@ -23,10 +23,15 @@ class PaymentDate(PaymentConfirmation):
     @field_validator("paid_on", mode="before")
     @classmethod
     def calendar_day(cls, value: object) -> date:
-        if not isinstance(value, str) or len(value) != 10:
+        if not isinstance(value, str):
             raise ValueError("Укажите дату оплаты.")
 
-        return date.fromisoformat(value)
+        day = date.fromisoformat(value)
+
+        if day.isoformat() != value:
+            raise ValueError("Укажите дату оплаты в формате ГГГГ-ММ-ДД.")
+
+        return day
 
     def command(self, timezone: str | None) -> ChangePaymentDate:
         return ChangePaymentDate(self.version, self.price, self.paid_on, timezone)

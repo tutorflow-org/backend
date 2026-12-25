@@ -1,5 +1,6 @@
 """Чтение и атомарное изменение профиля владельца сеанса."""
 
+import asyncio
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
@@ -69,7 +70,13 @@ class ProfileService:
         async with self.transaction() as tx:
             session = await get_session(tx.sessions, token, self.now(), active=True)
             profile = await _get_profile(tx.accounts, session.account_id, for_update=True)
-            changed = profile.update(name=changes.name, timezone=changes.timezone)
+
+            if isinstance(changes.timezone, str):
+                changed = await asyncio.to_thread(
+                    profile.update, name=changes.name, timezone=changes.timezone
+                )
+            else:
+                changed = profile.update(name=changes.name, timezone=changes.timezone)
 
             await tx.accounts.save_profile(
                 changed.id, ProfileRecordForUpdate(changed.name, changed.timezone)

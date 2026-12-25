@@ -4,12 +4,12 @@ from uuid import UUID
 
 from fastapi import APIRouter
 
-from app.api.commands import CommandKey
 from app.api.errors import response_spec
+from app.api.parameters import CommandKey
 from app.modules.accounts import TutorDep
 
 from ..application import MarkPaid
-from .dependencies import BrowserTimezone, PaymentDep
+from .dependencies import PaymentDep, TimezoneDep
 from .schemas import PaymentConfirmation, PaymentDate, PaymentView
 
 
@@ -27,9 +27,9 @@ async def mark_lesson_paid(
     key: CommandKey,
     tutor: TutorDep,
     service: PaymentDep,
-    timezone: BrowserTimezone = None,
+    timezone: TimezoneDep,
 ) -> PaymentView:
-    command = MarkPaid(tutor.timezone or timezone)
+    command = MarkPaid(timezone)
 
     return PaymentView.model_validate(
         await service.update_payment(tutor.id, lesson_id, key, command)
@@ -48,9 +48,9 @@ async def change_payment_date(
     key: CommandKey,
     tutor: TutorDep,
     service: PaymentDep,
-    timezone: BrowserTimezone = None,
+    timezone: TimezoneDep,
 ) -> PaymentView:
-    command = body.command(tutor.timezone or timezone)
+    command = body.command(timezone)
 
     return PaymentView.model_validate(
         await service.update_payment(tutor.id, lesson_id, key, command)

@@ -33,6 +33,8 @@ class ConfirmRegistration(RegistrationReference):
 
 
 class RegistrationView(RegistrationReference):
+    model_config = ConfigDict(from_attributes=True)
+
     message: str = "Проверьте почту"
     expires_in: int
     retry_after: int
@@ -65,6 +67,8 @@ class UpdateProfile(BaseModel):
 
 
 class ProfileView(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     id: UUID
     display_name: str
     name: str | None
