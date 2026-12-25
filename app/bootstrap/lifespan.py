@@ -58,6 +58,7 @@ async def lifespan(
             sessions,
             code_secret=settings.code_secret.get_secret_value(),
             password_workers=settings.password_workers,
+            resources=resources,
             blocklist_file=settings.password_blocklist_file,
             blocklist_sha256=settings.password_blocklist_sha256,
             mailbox=mailbox,
@@ -70,10 +71,10 @@ async def lifespan(
             raise RuntimeError("Для prod нужен отдельный STUDENT_DATA_KEY.")
 
         student_key = key.get_secret_value() if key else None
-        app.state.students = students.create_students(
+        student_service = students.create_students(
             sessions, student_key, settings.code_secret.get_secret_value()
         )
-        app.state.schedule = schedule.create_schedule(
+        lesson_service = schedule.create_schedule(
             sessions, students.student_directory, settings.code_secret.get_secret_value(), now
         )
 
@@ -96,6 +97,8 @@ async def lifespan(
         delivery = services.registration.delivery
         app.state.engine = engine
         app.state.accounts = services
+        app.state.students = student_service
+        app.state.schedule = lesson_service
 
         try:
             async with asyncio.TaskGroup() as group:
@@ -109,7 +112,6 @@ async def lifespan(
                     cleanup.cancel()
         finally:
             del app.state.students
-
             del app.state.schedule
             del app.state.accounts
             del app.state.engine

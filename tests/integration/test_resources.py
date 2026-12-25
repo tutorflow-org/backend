@@ -85,3 +85,71 @@ async def test_concurrent_work_releases_connections_on_cancellation(case):
         )
 
     assert pool.checkedout() == 0
+
+
+async def test_cancelling_password_request_keeps_worker_limit(monkeypatch):
+    from threading import Event
+
+    from app.modules.accounts.infrastructure import Argon2Passwords
+
+
+    service = Argon2Passwords(1)
+    loop = asyncio.get_running_loop()
+    started = asyncio.Event()
+    next_started = asyncio.Event()
+    release = Event()
+
+
+    class SlowHasher:
+        def hash(self, name):
+            loop.call_soon_threadsafe((started if name == "first" else next_started).set)
+
+            if not release.wait(3):
+                raise TimeoutError("Не снят барьер теста")
+
+            return "finished"
+
+
+    monkeypatch.setattr(service, "_hasher", SlowHasher())
+
+    first = asyncio.create_task(service.hash("first"))
+
+    try:
+        async with asyncio.timeout(2):
+            await started.wait()
+            first.cancel()
+
+            with pytest.raises(asyncio.CancelledError):
+                await first
+
+            async with asyncio.TaskGroup() as group:
+                second = group.create_task(service.hash("second"))
+
+                try:
+                    with pytest.raises(TimeoutError):
+                        await asyncio.wait_for(next_started.wait(), 0.1)
+                finally:
+                    release.set()
+
+            assert second.result() == "finished"
+    finally:
+        release.set()
+        await service.aclose()
+
+
+async def test_failed_schema_check_drops_unpublished_services(case, monkeypatch):
+    async def unavailable(engine):
+        raise RuntimeError("схема не готова")
+
+
+    monkeypatch.setattr(lifespan, "check_storage", unavailable)
+
+    app = create_app(case.app.state.settings, engine=case.engine, mailbox=case.mail)
+
+    with pytest.raises(RuntimeError, match="схема не готова"):
+        async with app.router.lifespan_context(app):
+            pytest.fail("Запуск должен прерваться")
+
+    assert not any(
+        hasattr(app.state, key) for key in ("accounts", "students", "schedule", "engine")
+    )

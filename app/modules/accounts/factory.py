@@ -3,6 +3,7 @@
 import secrets
 from asyncio import to_thread
 from collections.abc import Callable
+from contextlib import AsyncExitStack
 from dataclasses import dataclass
 from datetime import datetime
 from functools import partial
@@ -39,6 +40,7 @@ async def create_accounts(
     *,
     code_secret: str,
     password_workers: int,
+    resources: AsyncExitStack,
     blocklist_file: Path | None = None,
     blocklist_sha256: str | None = None,
     mailbox: Mailbox,
@@ -46,6 +48,9 @@ async def create_accounts(
 ) -> Accounts:
     transaction = partial(open_transaction, sessions)
     passwords = Argon2Passwords(password_workers)
+
+    resources.push_async_callback(passwords.aclose)
+
     codes = HmacRegistrationCodes(code_secret)
     dummy_hash = await passwords.hash(secrets.token_urlsafe(32))
 

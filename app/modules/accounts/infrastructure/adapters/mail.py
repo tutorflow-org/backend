@@ -10,7 +10,7 @@ from pathlib import Path
 from smtplib import SMTP_SSL, SMTPException, SMTPServerDisconnected
 from ssl import SSLContext, create_default_context
 
-from anyio import to_thread
+from anyio import CapacityLimiter, to_thread
 
 from ...application.ports import DeliveryFailedError, DeliveryUncertainError, RegistrationMail
 
@@ -33,6 +33,9 @@ def _registration_letter(message: RegistrationMail) -> EmailMessage:
 @dataclass(frozen=True, slots=True)
 class LocalMailbox:
     outbox: Maildir
+    _writes: CapacityLimiter = field(
+        default_factory=lambda: CapacityLimiter(1), init=False, repr=False
+    )
 
     @classmethod
     @contextmanager
@@ -46,7 +49,7 @@ class LocalMailbox:
         letter = _registration_letter(message)
 
         try:
-            await to_thread.run_sync(self.outbox.add, letter)
+            await to_thread.run_sync(self.outbox.add, letter, limiter=self._writes)
         except OSError as error:
             raise DeliveryFailedError() from error
 
@@ -58,6 +61,9 @@ class SmtpMailbox:
     username: str
     password: str = field(repr=False)
     sender: str
+    _sends: CapacityLimiter = field(
+        default_factory=lambda: CapacityLimiter(4), init=False, repr=False
+    )
     _tls: SSLContext = field(default_factory=create_default_context, init=False, repr=False)
 
     def _send(self, letter: EmailMessage) -> None:
@@ -90,4 +96,4 @@ class SmtpMailbox:
 
         letter.replace_header("Message-ID", f"<{message.id}@{self.sender.rsplit('@', 1)[1]}>")
 
-        await to_thread.run_sync(self._send, letter)
+        await to_thread.run_sync(self._send, letter, limiter=self._sends)
