@@ -83,7 +83,13 @@ class AccessService:
 
         raise OperationRejectedError("invalid_credentials")
 
-    async def logout(self, token: str) -> None:
+    async def logout(self, token: str, *, expected_account: UUID) -> None:
         async with self.transaction() as tx:
-            await tx.sessions.delete(token_digest(token))
+            digest = token_digest(token)
+            session = await tx.sessions.find(digest, for_update=True)
+
+            if session is not None and session.account_id != expected_account:
+                raise OperationRejectedError("account_changed")
+
+            await tx.sessions.delete(digest)
             await tx.commit()

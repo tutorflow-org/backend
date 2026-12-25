@@ -62,6 +62,27 @@ async def test_public_api_contract(case):
         for operation in path.values():
             assert "application/problem+json" in operation["responses"]["500"]["content"]
 
+            requires_owner = operation["operationId"] not in {
+                "startRegistration",
+                "resendRegistrationCode",
+                "confirmRegistration",
+                "login",
+                "getMyProfile",
+            }
+            owner_headers = [
+                p for p in operation.get("parameters", []) if p["name"] == "X-Expected-Account"
+            ]
+
+            assert len(owner_headers) == int(requires_owner), operation["operationId"]
+
+            if requires_owner:
+                (header,) = owner_headers
+
+                assert header["in"] == "header"
+                assert header["required"] is True
+                assert header["schema"]["format"] == "uuid"
+                assert "409" in operation["responses"]
+
 
 async def test_lesson_patch_matches_schema_for_missing_null_and_valid_fields(case):
     await case.register()

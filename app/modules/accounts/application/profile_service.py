@@ -52,10 +52,17 @@ class ProfileService:
 
     @use_case
     async def get_my_profile(
-        self, token: str, *, active: bool, tutor_only: bool = False
+        self,
+        token: str,
+        *,
+        active: bool,
+        tutor_only: bool = False,
+        expected_account: UUID | None = None,
     ) -> MyProfile:
         async with self.transaction() as tx:
-            session = await get_session(tx.sessions, token, self.now(), active=active)
+            session = await get_session(
+                tx.sessions, token, self.now(), active=active, expected_account=expected_account
+            )
             profile = await _get_profile(
                 tx.accounts, session.account_id, for_update=False, tutor_only=tutor_only
             )
@@ -66,9 +73,13 @@ class ProfileService:
             return MyProfile.from_profile(profile, session)
 
     @use_case
-    async def update_my_profile(self, token: str, changes: ProfileChanges) -> MyProfile:
+    async def update_my_profile(
+        self, token: str, changes: ProfileChanges, *, expected_account: UUID
+    ) -> MyProfile:
         async with self.transaction() as tx:
-            session = await get_session(tx.sessions, token, self.now(), active=True)
+            session = await get_session(
+                tx.sessions, token, self.now(), active=True, expected_account=expected_account
+            )
             profile = await _get_profile(tx.accounts, session.account_id, for_update=True)
 
             if isinstance(changes.timezone, str):

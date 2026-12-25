@@ -63,6 +63,7 @@ RegistrationDep = Annotated[RegistrationService, Depends(registration_service)]
 AccessDep = Annotated[AccessService, Depends(access_service)]
 ProfileDep = Annotated[ProfileService, Depends(profile_service)]
 TokenDep = Annotated[str, Depends(session_token)]
+ExpectedAccount = Annotated[UUID, Header(alias="X-Expected-Account")]
 ActivityHeader = Annotated[bool, Header(alias="X-User-Activity")]
 
 
@@ -77,10 +78,14 @@ async def current_tutor(
     token: TokenDep,
     request: Request,
     response: Response,
+    expected_account: ExpectedAccount,
     active: ActivityHeader = False,
 ) -> Tutor:
     result = await service.get_my_profile(
-        token, active=active or request.method not in {"GET", "HEAD"}, tutor_only=True
+        token,
+        active=active or request.method not in {"GET", "HEAD"},
+        tutor_only=True,
+        expected_account=expected_account,
     )
 
     if result.session.is_renewed:

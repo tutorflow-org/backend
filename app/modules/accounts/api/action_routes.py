@@ -16,7 +16,7 @@ router = APIRouter(tags=["Сохранение"])
 @router.get(
     "/actions/{key}",
     operation_id="getActionResult",
-    responses=response_spec(401, 403, 404, 422),
+    responses=response_spec(401, 403, 404, 409, 422),
     summary="Проверить результат сохранения",
 )
 async def get_action_result(key: UUID, tutor: TutorDep, service: AccessDep) -> Receipt:

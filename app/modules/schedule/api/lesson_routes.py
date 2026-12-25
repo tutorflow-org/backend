@@ -33,7 +33,7 @@ async def create_lesson(
     "",
     operation_id="listLessons",
     summary="Открыть расписание",
-    responses=response_spec(401, 403, 422),
+    responses=response_spec(401, 403, 409, 422),
 )
 async def list_lessons(
     tutor: TutorDep,
@@ -53,7 +53,7 @@ async def list_lessons(
     "/{lesson_id}",
     operation_id="getLesson",
     summary="Открыть занятие",
-    responses=response_spec(401, 403, 404, 422),
+    responses=response_spec(401, 403, 404, 409, 422),
 )
 async def get_lesson(lesson_id: UUID, tutor: TutorDep, service: LessonDep) -> LessonResponse:
     return LessonResponse.model_validate(await service.get_lesson(tutor.id, lesson_id))

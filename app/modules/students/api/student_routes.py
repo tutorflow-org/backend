@@ -31,7 +31,7 @@ async def create_student(
 @router.get(
     "",
     operation_id="listStudents",
-    responses=response_spec(401, 403, 422),
+    responses=response_spec(401, 403, 409, 422),
     summary="Открыть список учеников",
 )
 async def list_students(
@@ -48,7 +48,7 @@ async def list_students(
 @router.get(
     "/{student_id}",
     operation_id="getStudent",
-    responses=response_spec(401, 403, 404, 422),
+    responses=response_spec(401, 403, 404, 409, 422),
     summary="Открыть карточку ученика",
 )
 async def get_student(student_id: UUID, tutor: TutorDep, service: StudentDep) -> StudentView:

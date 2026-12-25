@@ -25,6 +25,7 @@ FAILURES: dict[str, ErrorDetails] = {
     "mail_unavailable": (503, "Не удалось отправить письмо. Повторите попытку.", None),
     "invalid_credentials": (401, "Проверьте почту и пароль.", None),
     "tutor_required": (403, "Требуется аккаунт репетитора.", None),
+    "account_changed": (409, "Аккаунт изменился. Откройте кабинет заново.", None),
     "session_required": (401, "Войдите в аккаунт.", None),
     "invalid_name": (422, "Укажите имя.", "name"),
     "invalid_timezone": (422, "Укажите часовой пояс из списка.", "timezone"),

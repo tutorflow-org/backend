@@ -36,6 +36,8 @@ async def test_registration_requires_email_confirmation_and_remembers_owner(case
     assert created.json()["remember"] is True
     assert UUID(created.json()["account_id"]).version == 7
 
+    client.headers["X-Expected-Account"] = created.json()["account_id"]
+
     cookie = created.headers["set-cookie"]
 
     assert all(
