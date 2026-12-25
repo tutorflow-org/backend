@@ -6,7 +6,11 @@ from pathlib import Path
 import grimp
 
 
-MODULES = {"accounts": {"argon2", "anyio", "zxcvbn"}, "students": {"cryptography"}}
+MODULES = {
+    "accounts": {"argon2", "anyio", "zxcvbn"},
+    "students": {"cryptography"},
+    "schedule": set(),
+}
 
 
 def test_layer_dependencies():

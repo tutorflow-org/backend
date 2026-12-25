@@ -80,6 +80,25 @@ class Case:
 
         return response
 
+    async def command(self, path, body=None, key=None):
+        return await self.client.post(
+            path, json=body, headers={"Idempotency-Key": key or str(uuid4())}
+        )
+
+    async def add_student(self, name="Саша"):
+        response = await self.command(
+            "/api/students", {"name": name, "duration": 45, "price": 1300}
+        )
+
+        assert response.status_code == 201, response.text
+
+        return response.json()["id"]
+
+    async def sign_in(self):
+        result = await self.client.post("/api/sessions", json=self.login())
+
+        assert result.status_code == 200, result.text
+
     def login(self, **overrides):
         return {"email": self.email, "password": self.password, **overrides}
 

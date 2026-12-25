@@ -2,7 +2,7 @@
 
 from uuid import UUID
 
-from sqlalchemy import CheckConstraint, ForeignKey, String, UniqueConstraint
+from sqlalchemy import CheckConstraint, ForeignKey, String, UniqueConstraint, select
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import Base, Timestamps
@@ -22,3 +22,8 @@ class StudentRow(Timestamps, Base):
     price: Mapped[int | None]
     contacts: Mapped[bytes | None]
     notes: Mapped[bytes | None]
+
+
+student_directory = select(StudentRow.id, StudentRow.tutor_id, StudentRow.name).subquery(
+    "student_directory"
+)

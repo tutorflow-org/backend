@@ -5,15 +5,24 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.modules.accounts.infrastructure.models import AccountRow
+from app.modules.schedule.infrastructure.models import LessonRow
 from app.modules.students.infrastructure.models import StudentRow
 
 from .models import Base
 from .operations import ReceiptRow
 
 
-REVISION = "0003"
+REVISION = "0004"
 metadata = Base.metadata
-__all__ = ["REVISION", "metadata", "check_storage", "AccountRow", "StudentRow", "ReceiptRow"]
+__all__ = [
+    "REVISION",
+    "metadata",
+    "check_storage",
+    "AccountRow",
+    "StudentRow",
+    "ReceiptRow",
+    "LessonRow",
+]
 
 
 async def check_storage(engine: AsyncEngine) -> None:

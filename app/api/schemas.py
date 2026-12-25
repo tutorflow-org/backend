@@ -12,6 +12,7 @@ class Problem(BaseModel):
     request_id: str
     retry_after: int | None = None
     fields: dict[str, str] | None = None
+    conflicts: list[dict[str, str]] | None = None
 
 
 DESCRIPTIONS = {
