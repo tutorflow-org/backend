@@ -12,6 +12,7 @@ dependencies = [
   "tzdata",
   "zxcvbn>=4.5,<5",
   "limits>=5,<7",
+  "cryptography>=46",
 ]
 
 [dependency-groups]

@@ -3,7 +3,7 @@
 from fastapi import APIRouter, Request, Response
 from sqlalchemy.exc import SQLAlchemyError
 
-from app.modules import accounts
+from app.database.schema import check_storage
 
 
 router = APIRouter(prefix="/health", include_in_schema=False)
@@ -17,7 +17,7 @@ async def live() -> dict[str, bool]:
 @router.get("/ready")
 async def ready(request: Request) -> Response:
     try:
-        await accounts.check_storage(request.app.state.engine)
+        await check_storage(request.app.state.engine)
     except SQLAlchemyError:
         return Response(status_code=503)
 

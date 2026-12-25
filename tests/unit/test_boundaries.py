@@ -1,37 +1,53 @@
-"""Разрешённые прямые зависимости слоёв аккаунта."""
+"""Проверка состава и разрешённых прямых зависимостей каждого слоя."""
 
 import sys
+from pathlib import Path
 
 import grimp
 
 
-MODULE = "app.modules.accounts"
-ALLOWED = {
-    "domain": set(),
-    "application": {f"{MODULE}.domain"},
-    "application.ports": set(),
-    "infrastructure": {
-        f"{MODULE}.application.ports",
-        "app.database",
-        "sqlalchemy",
-        "argon2",
-        "anyio",
-        "zxcvbn",
-    },
-    "api": {f"{MODULE}.application", "app.api.errors", "fastapi", "pydantic"},
-}
+MODULES = {"accounts": {"argon2", "anyio", "zxcvbn"}, "students": {"cryptography"}}
 
 
 def test_layer_dependencies():
-    graph = grimp.build_graph("app", MODULE, include_external_packages=True, cache_dir=None)
+    packages = [f"app.modules.{name}" for name in MODULES]
+    graph = grimp.build_graph("app", *packages, include_external_packages=True, cache_dir=None)
 
-    for layer, permitted in ALLOWED.items():
-        package = f"{MODULE}.{layer}"
-        imports = graph.find_modules_directly_imported_by(package, as_package=True)
-        forbidden = imports - sys.stdlib_module_names - permitted
+    for name, adapters in MODULES.items():
+        module = f"app.modules.{name}"
+        allowed = {
+            "domain": {"app.core.rules"},
+            "application": {f"{module}.domain", "app.core", "app.core.rules"},
+            "application.ports": set(),
+            "infrastructure": {
+                f"{module}.application.ports",
+                "app.database",
+                "sqlalchemy",
+                *adapters,
+            },
+            "api": {
+                f"{module}.application",
+                "app.api.errors",
+                "app.api.commands",
+                "fastapi",
+                "pydantic",
+            },
+        }
 
-        assert not forbidden, (package, forbidden)
+        if name != "accounts":
+            allowed["api"].add("app.modules.accounts")
 
-    exports = graph.find_modules_directly_imported_by(f"{MODULE}.application")
+        for path in Path("app/modules", name).rglob("*.py"):
+            if path.name != "__init__.py":
+                assert ".".join(path.with_suffix("").parts) in graph.modules, path
 
-    assert all(name.startswith(f"{MODULE}.application.") for name in exports)
+        for layer, permitted in allowed.items():
+            package = f"{module}.{layer}"
+            imports = graph.find_modules_directly_imported_by(package, as_package=True)
+            forbidden = imports - sys.stdlib_module_names - permitted
+
+            assert not forbidden, (package, forbidden)
+
+        exports = graph.find_modules_directly_imported_by(f"{module}.application")
+
+        assert all(item.startswith(f"{module}.application.") for item in exports)

@@ -49,7 +49,7 @@ def create_app(
 
     lifetime = partial(lifespan, engine=engine, mailbox=mailbox, now=now)
     app = FastAPI(
-        title="Аккаунты",
+        title="Кабинет репетитора",
         version="0.2.0",
         lifespan=lifetime,
         docs_url=None,

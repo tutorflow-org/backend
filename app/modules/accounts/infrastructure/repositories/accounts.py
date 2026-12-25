@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import utc
 
-from ...application.ports import AttemptRecord, Credentials, ProfileRecord
+from ...application.ports import AttemptRecord, Credentials, ProfileRecord, ProfileRecordForUpdate
 from ..models import AccountRow, LoginAttemptRow
 
 
@@ -36,16 +36,18 @@ class SqlAccounts:
         await self.session.flush()
 
     async def find_profile(self, account_id: UUID, *, for_update: bool) -> ProfileRecord | None:
-        query = select(AccountRow.name, AccountRow.timezone).where(AccountRow.id == account_id)
+        query = select(AccountRow.role, AccountRow.name, AccountRow.timezone).where(
+            AccountRow.id == account_id
+        )
 
         if for_update:
             query = query.with_for_update()
 
         row = (await self.session.execute(query)).one_or_none()
 
-        return ProfileRecord(row.name, row.timezone) if row else None
+        return ProfileRecord(row.name, row.timezone, row.role) if row else None
 
-    async def save_profile(self, account_id: UUID, profile: ProfileRecord) -> None:
+    async def save_profile(self, account_id: UUID, profile: ProfileRecordForUpdate) -> None:
         await self.session.execute(
             update(AccountRow)
             .where(AccountRow.id == account_id)

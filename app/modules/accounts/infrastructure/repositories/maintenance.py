@@ -1,28 +1,14 @@
-"""Проверка схемы, размер очереди и пакетная очистка временных записей."""
+"""Размер очереди и пакетная очистка временных записей."""
 
 from dataclasses import dataclass
 from datetime import datetime
 
-from sqlalchemy import delete, func, select, text
-from sqlalchemy.exc import SQLAlchemyError
-from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
+from sqlalchemy import delete, func, select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import utc
 
-from ..models import CommandRow, LoginAttemptRow, RegistrationRow, SessionRow, metadata
-
-
-async def check_storage(engine: AsyncEngine) -> None:
-    async with engine.connect() as connection:
-        if engine.dialect.name == "postgresql":
-            versions = await connection.scalars(text("SELECT version_num FROM alembic_version"))
-
-            if list(versions) != ["0002"]:
-                raise SQLAlchemyError("Несовместимая ревизия базы")
-
-        probes = [select(table).limit(0).exists() for table in metadata.sorted_tables]
-
-        await connection.execute(select(*probes))
+from ..models import CommandRow, LoginAttemptRow, RegistrationRow, SessionRow
 
 
 @dataclass(frozen=True, slots=True)

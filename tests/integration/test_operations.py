@@ -10,6 +10,7 @@ from httpx import ASGITransport, AsyncClient
 from sqlalchemy import insert, select, text
 
 from app.api.rate_limit import RequestBudget
+from app.database.schema import REVISION
 from app.modules.accounts.infrastructure.models import (
     CommandRow,
     LoginAttemptRow,
@@ -175,7 +176,7 @@ async def test_ready_checks_required_columns_and_revision(case):
         ),
         (
             "UPDATE alembic_version SET version_num='missing'",
-            "UPDATE alembic_version SET version_num='0002'",
+            f"UPDATE alembic_version SET version_num='{REVISION}'",
         ),
     ]:
         async with case.engine.begin() as conn:

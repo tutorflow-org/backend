@@ -13,9 +13,14 @@ class Credentials:
 
 
 @dataclass(frozen=True, slots=True)
-class ProfileRecord:
+class ProfileRecordForUpdate:
     name: str | None
     timezone: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class ProfileRecord(ProfileRecordForUpdate):
+    role: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -67,7 +72,7 @@ class AccountRepository(Protocol):
 
     async def find_profile(self, account_id: UUID, *, for_update: bool) -> ProfileRecord | None: ...
 
-    async def save_profile(self, account_id: UUID, profile: ProfileRecord) -> None: ...
+    async def save_profile(self, account_id: UUID, profile: ProfileRecordForUpdate) -> None: ...
 
     async def find_attempts(self, email: str) -> AttemptRecord | None: ...
 
