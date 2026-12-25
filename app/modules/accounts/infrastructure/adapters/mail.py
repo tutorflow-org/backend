@@ -1,8 +1,9 @@
 """Доставка писем регистрации в локальный Maildir или через SMTP поверх TLS."""
 
+import asyncio
 import logging
-from collections.abc import Generator
-from contextlib import closing, contextmanager
+from collections.abc import AsyncGenerator
+from contextlib import aclosing, asynccontextmanager
 from dataclasses import dataclass, field
 from email.message import EmailMessage
 from mailbox import Maildir
@@ -10,9 +11,8 @@ from pathlib import Path
 from smtplib import SMTP_SSL, SMTPException, SMTPServerDisconnected
 from ssl import SSLContext, create_default_context
 
-from anyio import CapacityLimiter, to_thread
-
 from ...application.ports import DeliveryFailedError, DeliveryUncertainError, RegistrationMail
+from .workers import WorkerPool
 
 
 def _registration_letter(message: RegistrationMail) -> EmailMessage:
@@ -33,23 +33,30 @@ def _registration_letter(message: RegistrationMail) -> EmailMessage:
 @dataclass(frozen=True, slots=True)
 class LocalMailbox:
     outbox: Maildir
-    _writes: CapacityLimiter = field(
-        default_factory=lambda: CapacityLimiter(1), init=False, repr=False
-    )
+    _writes: WorkerPool
 
     @classmethod
-    @contextmanager
-    def open(cls, directory: Path) -> Generator[LocalMailbox]:
-        directory.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    @asynccontextmanager
+    async def open(cls, directory: Path) -> AsyncGenerator[LocalMailbox]:
+        def create_outbox() -> Maildir:
+            directory.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
 
-        with closing(Maildir(str(directory))) as outbox:
-            yield cls(outbox)
+            return Maildir(str(directory))
+
+
+        outbox = await asyncio.to_thread(create_outbox)
+
+        try:
+            async with aclosing(WorkerPool(1, "maildir")) as writes:
+                yield cls(outbox, writes)
+        finally:
+            await asyncio.to_thread(outbox.close)
 
     async def accept(self, message: RegistrationMail) -> None:
         letter = _registration_letter(message)
 
         try:
-            await to_thread.run_sync(self.outbox.add, letter, limiter=self._writes)
+            await self._writes.run(self.outbox.add, letter)
         except OSError as error:
             raise DeliveryFailedError() from error
 
@@ -61,10 +68,13 @@ class SmtpMailbox:
     username: str
     password: str = field(repr=False)
     sender: str
-    _sends: CapacityLimiter = field(
-        default_factory=lambda: CapacityLimiter(4), init=False, repr=False
+    _sends: WorkerPool = field(
+        default_factory=lambda: WorkerPool(4, "smtp"), init=False, repr=False
     )
     _tls: SSLContext = field(default_factory=create_default_context, init=False, repr=False)
+
+    async def aclose(self) -> None:
+        await self._sends.aclose()
 
     def _send(self, letter: EmailMessage) -> None:
         accepted = False
@@ -96,4 +106,4 @@ class SmtpMailbox:
 
         letter.replace_header("Message-ID", f"<{message.id}@{self.sender.rsplit('@', 1)[1]}>")
 
-        await to_thread.run_sync(self._send, letter, limiter=self._sends)
+        await self._sends.run(self._send, letter)

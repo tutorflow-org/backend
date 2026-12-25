@@ -137,6 +137,58 @@ async def test_cancelling_password_request_keeps_worker_limit(monkeypatch):
         await service.aclose()
 
 
+async def test_maildir_waits_for_interrupted_write_before_close(tmp_path, monkeypatch):
+    from threading import Event
+
+    from app.modules.accounts import LocalMailbox
+    from app.modules.accounts.application.ports import RegistrationMail
+
+
+    loop = asyncio.get_running_loop()
+    started = asyncio.Event()
+    exiting = asyncio.Event()
+    release = Event()
+    events = []
+
+
+    def write(letter):
+        loop.call_soon_threadsafe(started.set)
+
+        if not release.wait(3):
+            raise TimeoutError("Не снят барьер теста")
+
+        events.append("written")
+
+
+    async def deliver():
+        async with LocalMailbox.open(tmp_path / "outbox") as mailbox:
+            monkeypatch.setattr(mailbox.outbox, "add", write)
+            monkeypatch.setattr(mailbox.outbox, "close", lambda: events.append("closed"))
+
+            try:
+                await mailbox.accept(RegistrationMail(uuid4(), uuid4(), "test@example.org", None))
+            finally:
+                exiting.set()
+
+
+    async with asyncio.timeout(2):
+        task = asyncio.create_task(deliver())
+
+        try:
+            await started.wait()
+            task.cancel()
+            await exiting.wait()
+
+            assert not task.done()
+        finally:
+            release.set()
+
+        with pytest.raises(asyncio.CancelledError):
+            await task
+
+    assert events == ["written", "closed"]
+
+
 async def test_failed_schema_check_drops_unpublished_services(case, monkeypatch):
     async def unavailable(engine):
         raise RuntimeError("схема не готова")

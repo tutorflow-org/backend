@@ -2,6 +2,7 @@
 
 import asyncio
 import os
+from contextlib import aclosing
 from datetime import timedelta
 from smtplib import SMTPDataError
 from unittest.mock import patch
@@ -193,22 +194,23 @@ async def test_smtp_close_failure_is_not_rejection(case):
     letter = next(iter(case.mail.letters.values()))
     adapter = SmtpMailbox("example.org", 465, "test", "test", "test@example.org")
 
-    with patch("app.modules.accounts.infrastructure.adapters.mail.SMTP_SSL") as smtp:
-        client = smtp.return_value.__enter__.return_value
-        smtp.return_value.__exit__.side_effect = OSError()
+    async with aclosing(adapter):
+        with patch("app.modules.accounts.infrastructure.adapters.mail.SMTP_SSL") as smtp:
+            client = smtp.return_value.__enter__.return_value
+            smtp.return_value.__exit__.side_effect = OSError()
 
-        await adapter.accept(letter)
-
-        smtp.return_value.__exit__.side_effect = None
-        client.send_message.side_effect = SMTPDataError(550, b"rejected")
-
-        with pytest.raises(DeliveryFailedError):
             await adapter.accept(letter)
 
-        client.send_message.side_effect = TimeoutError()
+            smtp.return_value.__exit__.side_effect = None
+            client.send_message.side_effect = SMTPDataError(550, b"rejected")
 
-        with pytest.raises(DeliveryUncertainError):
-            await adapter.accept(letter)
+            with pytest.raises(DeliveryFailedError):
+                await adapter.accept(letter)
+
+            client.send_message.side_effect = TimeoutError()
+
+            with pytest.raises(DeliveryUncertainError):
+                await adapter.accept(letter)
 
 
 @pytest.mark.postgres
