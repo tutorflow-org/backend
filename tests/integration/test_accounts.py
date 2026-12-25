@@ -200,11 +200,18 @@ async def test_profile_owner_cannot_be_chosen(case):
         assert error.headers["content-type"] == "application/problem+json"
         assert case.email not in error.text
 
+    counts = case.app.state.requests
+    total, errors = counts["total"], counts["client_errors"]
     error = await case.client.patch(
         PROFILE, json={"name": "Неверно"}, headers={"origin": "https://other.invalid"}
     )
 
     assert error.status_code == 403
+    assert error.headers["content-type"] == "application/problem+json"
+    assert error.json()["request_id"] == error.headers["X-Request-ID"]
+    assert error.headers["X-Content-Type-Options"] == "nosniff"
+    assert error.headers["X-Frame-Options"] == "DENY"
+    assert (counts["total"], counts["client_errors"]) == (total + 1, errors + 1)
     assert (await case.client.get(PROFILE)).json()["name"] is None
     assert (await case.client.post("/_review/inbox", json={})).status_code == 404
 

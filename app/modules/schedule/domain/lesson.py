@@ -31,6 +31,9 @@ class Interval:
         try:
             start = starts_at.astimezone(UTC)
 
+            if start.second or start.microsecond:
+                raise InvalidLessonError("invalid_start")
+
             return cls(start, start + timedelta(minutes=duration))
         except OverflowError as error:
             raise InvalidLessonError("invalid_start") from error

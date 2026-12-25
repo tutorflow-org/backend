@@ -236,3 +236,31 @@ async def test_longer_lessons_can_conflict_with_each_other_inside_one_update(cas
         "2026-12-03T11:15:00Z",
         "2026-12-03T12:15:00Z",
     ]
+
+
+@pytest.mark.br(id="BR-013")
+async def test_price_change_with_unchanged_start_keeps_second_local_hour(case, weekly):
+    body = weekly | {
+        "starts_at": "2027-10-24T02:30:00+02:00",
+        "weekly": {"until": "2027-11-07", "timezone": "Europe/Berlin"},
+    }
+    first, second, last = await create_series(case, body)
+    later = {"starts_at": "2027-10-31T02:30:00+01:00"}
+
+    assert second["starts_at"] == "2027-10-31T00:30:00Z"
+    assert (await case.update_lesson(second["id"], later)).status_code == 200
+    assert (await case.command(f"/api/lessons/{last['id']}/mark-paid")).status_code == 200
+
+    before = await schedule(case)
+
+    assert before[1]["starts_at"] == "2027-10-31T01:30:00Z"
+
+    key = str(uuid4())
+    changes = {"scope": "following", "starts_at": body["starts_at"], "price": 1800}
+    expected = [before[0] | {"price": 1800}, before[1] | {"price": 1800}, before[2]]
+
+    for _ in range(2):
+        result = await case.update_lesson(first["id"], changes, key)
+
+        assert result.status_code == 200
+        assert await schedule(case) == expected

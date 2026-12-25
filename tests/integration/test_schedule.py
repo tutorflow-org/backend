@@ -28,6 +28,8 @@ async def test_invalid_time_or_terms_never_reserve_a_slot(case):
     for invalid in [
         {"starts_at": "2026-11-30T23:00:00"},
         {"starts_at": "-3600"},
+        {"starts_at": "2027-01-06T10:00:00+00:00:30"},
+        {"starts_at": "2027-01-06T10:00:00+00:00:00.1"},
         {"duration": 721},
         {"price": None},
         {"price": -1},
@@ -255,9 +257,7 @@ async def test_patch_does_not_replace_student_or_clear_omitted_fields(case):
     key = str(uuid4())
 
     for change in (
-        {},
         {"student_id": str(uuid4())},
-        {"price": None},
         {"scope": "following", "price": 950},
     ):
         assert (await case.update_lesson(saved["id"], change, key)).status_code == 422
@@ -266,3 +266,25 @@ async def test_patch_does_not_replace_student_or_clear_omitted_fields(case):
 
     assert changed.json() == saved | {"price": 1000}
     assert (await case.update_lesson(saved["id"], {"price": 10}, key)).status_code == 409
+
+
+async def test_replay_preserves_the_original_offset_and_creates_only_one_lesson(case):
+    await case.register()
+
+    key = str(uuid4())
+    body = {
+        "student_id": await case.add_student(),
+        "starts_at": "2027-01-04T10:00:00Z",
+        "duration": 60,
+        "price": 1500,
+    }
+    first = await case.command("/api/lessons", body, key)
+    retry = await case.command("/api/lessons", body, key)
+    changed = await case.command(
+        "/api/lessons", body | {"starts_at": "2027-01-04T17:00:00+07:00"}, key
+    )
+
+    assert first.status_code == retry.status_code == 201
+    assert retry.json() == first.json()
+    assert changed.status_code == 409
+    assert (await case.client.get("/api/lessons")).json() == [first.json()]

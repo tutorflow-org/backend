@@ -1,10 +1,12 @@
 """Передача моментов времени, подтверждений пересечений и результатов занятия."""
 
+import re
 from datetime import UTC, date, datetime
 from typing import Annotated, Literal, Self
 from uuid import UUID
 
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, StrictInt, model_validator
+from pydantic.json_schema import JsonSchemaValue, SkipJsonSchema
 
 from ..application import CreateLesson, Slot, UpdateLesson, WeeklyRepeat
 
@@ -15,8 +17,10 @@ def _parse_timestamp(value: object) -> datetime:
 
     parsed = datetime.fromisoformat(value)
 
-    if parsed.utcoffset() is None:
-        raise ValueError("Укажите часовой пояс.")
+    if parsed.utcoffset() is None or not re.search(
+        r"(?:Z|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])$", value
+    ):
+        raise ValueError("Укажите часовой пояс в формате Z или ±ЧЧ:ММ.")
 
     try:
         parsed.astimezone(UTC)
@@ -66,11 +70,25 @@ class LessonInput(BaseModel):
         )
 
 
+def _require_lesson_change(schema: JsonSchemaValue) -> None:
+    properties = schema["properties"]
+    alternatives = [
+        {"type": "object", "properties": {name: properties[name]}, "required": [name]}
+        for name in ("starts_at", "duration", "price")
+    ]
+
+    schema["allOf"] = [{"anyOf": alternatives}]
+
+
 class LessonUpdate(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    starts_at: Timestamp | None = None
-    duration: StrictInt | None = Field(default=None, ge=1, le=720)
-    price: StrictInt | None = Field(default=None, ge=0, le=999999)
+    model_config = ConfigDict(extra="forbid", json_schema_extra=_require_lesson_change)
+    starts_at: Timestamp | SkipJsonSchema[None] = Field(default_factory=lambda: None)
+    duration: Annotated[StrictInt, Field(ge=1, le=720)] | SkipJsonSchema[None] = Field(
+        default_factory=lambda: None
+    )
+    price: Annotated[StrictInt, Field(ge=0, le=999999)] | SkipJsonSchema[None] = Field(
+        default_factory=lambda: None
+    )
     scope: Literal["one", "following"] = "one"
     confirmed_overlaps: list[Confirmation] = Field(default_factory=list[Confirmation])
 

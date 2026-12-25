@@ -1,7 +1,6 @@
 """Управление ресурсами одного экземпляра приложения."""
 
 import asyncio
-import json
 import logging
 from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import AsyncExitStack, asynccontextmanager
@@ -15,6 +14,7 @@ from app.database import create_database
 from app.database.schema import check_storage
 from app.modules import accounts, finance, schedule, students
 
+from .monitoring import ServiceMonitor
 from .settings import Settings, SmtpSettings
 
 
@@ -111,20 +111,8 @@ async def lifespan(
 
         await check_storage(engine)
 
-
-        async def monitor() -> None:
-            stats = await services.maintenance.purge_expired()
-
-            stats.update(app.state.requests)
-
-            app.state.requests = {"total": 0, "server_errors": 0}
-
-            logging.getLogger("uvicorn.error").info(
-                json.dumps({"event": "service_sample", **stats})
-            )
-
-
-        app.state.requests = {"total": 0, "server_errors": 0}
+        monitor = ServiceMonitor(services.maintenance.purge_expired)
+        app.state.requests = monitor.requests
         delivery = services.registration.delivery
         app.state.engine = engine
         app.state.accounts = services
@@ -135,13 +123,15 @@ async def lifespan(
         try:
             async with asyncio.TaskGroup() as group:
                 retry = group.create_task(_periodic(delivery.resume_pending, 5))
-                cleanup = group.create_task(_periodic(monitor, 60))
+                cleanup = group.create_task(_periodic(monitor.cleanup, 60))
+                reporting = group.create_task(_periodic(monitor.sample, 60))
 
                 try:
                     yield
                 finally:
                     retry.cancel()
                     cleanup.cancel()
+                    reporting.cancel()
         finally:
             del app.state.students
             del app.state.schedule

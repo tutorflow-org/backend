@@ -47,11 +47,17 @@ def weekly_intervals(first: Interval, until: date, zone: ZoneInfo, now: datetime
 
 
 def shift_start(current: datetime, anchor: datetime, target: datetime, zone: ZoneInfo) -> datetime:
-    if current == anchor:
-        return target
-
     try:
+        if target.astimezone(UTC) == anchor.astimezone(UTC):
+            return current
+
+        if current == anchor:
+            return target
+
         shift = target.astimezone(zone) - anchor.astimezone(zone)
+
+        if not shift:
+            return current
 
         return _local_start(current.astimezone(zone) + shift)
     except OverflowError as error:
