@@ -11,6 +11,7 @@ MODULES = {
     "accounts": {"argon2", "anyio", "zxcvbn"},
     "students": {"cryptography"},
     "schedule": set(),
+    "finance": set(),
 }
 
 

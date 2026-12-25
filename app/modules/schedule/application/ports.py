@@ -3,7 +3,7 @@
 from collections.abc import Callable
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from typing import Protocol
 from uuid import UUID
 
@@ -21,6 +21,8 @@ class LessonRecord(Slot):
     student_name: str
     price: int
     status: str
+    paid_on: date | None
+    payment_version: UUID | None
 
 
 class LessonRepository(Protocol):
