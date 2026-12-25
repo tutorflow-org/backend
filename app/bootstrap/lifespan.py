@@ -15,7 +15,17 @@ from app.database import create_database
 from app.database.schema import check_storage
 from app.modules import accounts, finance, schedule, students
 
-from .settings import Settings
+from .settings import Settings, SmtpSettings
+
+
+def _smtp_mailbox(smtp: SmtpSettings) -> accounts.SmtpMailbox:
+    return accounts.SmtpMailbox(
+        host=smtp.host,
+        port=smtp.port,
+        username=smtp.username,
+        password=smtp.password.get_secret_value(),
+        sender=smtp.sender,
+    )
 
 
 async def _periodic(operation: Callable[[], Awaitable[None]], interval: int) -> None:
@@ -51,7 +61,16 @@ async def lifespan(
             resources.push_async_callback(engine.dispose)
 
         if mailbox is None:
-            mailbox = resources.enter_context(accounts.LocalMailbox.open(Path(".local/mail")))
+            if settings.is_dev:
+                mailbox = await resources.enter_async_context(
+                    accounts.LocalMailbox.open(Path(".local/mail"))
+                )
+            elif settings.smtp is not None:
+                mailbox = await asyncio.to_thread(_smtp_mailbox, settings.smtp)
+
+                resources.push_async_callback(mailbox.aclose)
+            else:
+                raise RuntimeError("В prod требуется почтовый адаптер.")
 
         sessions = async_sessionmaker(engine, expire_on_commit=False)
         services = await accounts.create_accounts(

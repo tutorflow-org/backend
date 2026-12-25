@@ -14,23 +14,6 @@ from .lifespan import lifespan, utc_now
 from .settings import Settings, get_settings
 
 
-def _smtp_mailbox(settings: Settings) -> accounts.SmtpMailbox:
-    smtp = settings.smtp
-
-    if smtp is None:
-        raise RuntimeError(
-            "Для prod настройте почтовый адаптер через SMTP_HOST, SMTP_USERNAME, SMTP_PASSWORD и SMTP_SENDER."
-        )
-
-    return accounts.SmtpMailbox(
-        host=smtp.host,
-        port=smtp.port,
-        username=smtp.username,
-        password=smtp.password.get_secret_value(),
-        sender=smtp.sender,
-    )
-
-
 def create_app(
     settings: Settings | None = None,
     *,
@@ -44,8 +27,10 @@ def create_app(
         if isinstance(mailbox, accounts.LocalMailbox):
             raise RuntimeError("В prod нельзя использовать локальный почтовый адаптер.")
 
-        if mailbox is None:
-            mailbox = _smtp_mailbox(settings)
+        if mailbox is None and settings.smtp is None:
+            raise RuntimeError(
+                "Для prod настройте почтовый адаптер через SMTP_HOST, SMTP_USERNAME, SMTP_PASSWORD и SMTP_SENDER."
+            )
 
     lifetime = partial(lifespan, engine=engine, mailbox=mailbox, now=now)
     app = FastAPI(

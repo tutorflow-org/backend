@@ -33,8 +33,8 @@ def test_production_requires_https_and_secure_cookies():
         settings(secure_cookies=False)
 
 
-def test_production_requires_mail_provider(tmp_path):
-    with LocalMailbox.open(tmp_path / "mail") as local:
+async def test_production_requires_mail_provider(tmp_path):
+    async with LocalMailbox.open(tmp_path / "mail") as local:
         for mail in (None, local):
             with pytest.raises(RuntimeError, match="адаптер"):
                 create_app(settings(), mailbox=mail)

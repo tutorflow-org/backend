@@ -8,7 +8,7 @@ import grimp
 
 
 MODULES = {
-    "accounts": {"argon2", "anyio", "zxcvbn"},
+    "accounts": {"argon2", "zxcvbn"},
     "students": {"cryptography"},
     "schedule": set(),
     "finance": set(),

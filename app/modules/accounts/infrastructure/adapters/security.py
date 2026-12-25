@@ -1,33 +1,29 @@
 """Адаптеры Argon2 и одноразовых кодов регистрации."""
 
-import asyncio
 import hmac
 import json
-from concurrent.futures import ThreadPoolExecutor
 from uuid import UUID
 
 from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError
 
+from .workers import WorkerPool
+
 
 class Argon2Passwords:
     def __init__(self, workers: int) -> None:
         self._hasher = PasswordHasher()
-        self._pool = ThreadPoolExecutor(max_workers=workers, thread_name_prefix="password")
+        self._pool = WorkerPool(workers, "password")
 
     async def aclose(self) -> None:
-        await asyncio.to_thread(self._pool.shutdown, wait=True, cancel_futures=True)
+        await self._pool.aclose()
 
     async def hash(self, password: str) -> str:
-        return await asyncio.get_running_loop().run_in_executor(
-            self._pool, self._hasher.hash, password
-        )
+        return await self._pool.run(self._hasher.hash, password)
 
     async def matches(self, stored: str, password: str) -> bool:
         try:
-            return await asyncio.get_running_loop().run_in_executor(
-                self._pool, self._hasher.verify, stored, password
-            )
+            return await self._pool.run(self._hasher.verify, stored, password)
         except VerifyMismatchError:
             return False
 
