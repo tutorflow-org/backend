@@ -181,13 +181,13 @@ dev = [
 full = [
     { name = "alembic", specifier = ">=1.15,<2" },
     { name = "coverage", specifier = ">=7.14,<8" },
-    { name = "psycopg", extras = ["binary"], specifier = ">=3.2,<4" },
+    { name = "psycopg", extras = ["binary"], specifier = ">=3.3.10,<4" },
     { name = "pyright" },
 ]
 mutation = [{ name = "mutmut", specifier = ">=3.10.0" }]
 postgres = [
     { name = "alembic", specifier = ">=1.15,<2" },
-    { name = "psycopg", extras = ["binary"], specifier = ">=3.2,<4" },
+    { name = "psycopg", extras = ["binary"], specifier = ">=3.3.10,<4" },
 ]
 
 [[package]]
