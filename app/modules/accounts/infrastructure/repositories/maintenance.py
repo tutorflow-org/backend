@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import utc
 
-from ..models import CommandRow, LoginAttemptRow, RegistrationRow, SessionRow
+from ..models import CommandRow, LoginAttemptRow, RegistrationRow, SecurityMailRow, SessionRow
 
 
 @dataclass(frozen=True, slots=True)
@@ -25,6 +25,7 @@ class SqlMaintenance:
 
     async def purge_expired(self, now: datetime, cutoff: datetime, limit: int) -> None:
         for model, key, deadline, before in (
+            (SecurityMailRow, SecurityMailRow.id, SecurityMailRow.updated_at, cutoff),
             (CommandRow, CommandRow.id, CommandRow.expires_at, now),
             (SessionRow, SessionRow.id, SessionRow.expires_at, now),
             (LoginAttemptRow, LoginAttemptRow.email, LoginAttemptRow.updated_at, cutoff),
@@ -37,6 +38,9 @@ class SqlMaintenance:
                 .limit(limit)
                 .with_for_update(skip_locked=True)
             )
+
+            if model is SecurityMailRow:
+                batch = batch.where(SecurityMailRow.pending_id.is_(None))
 
             if model is RegistrationRow:
                 batch = batch.where(RegistrationRow.pending_id.is_(None))

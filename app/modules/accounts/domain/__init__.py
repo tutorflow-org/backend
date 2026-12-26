@@ -9,6 +9,7 @@ from .registration import (
     Verification,
     WrongCodeError,
     registration_password,
+    registration_role,
 )
 
 
@@ -23,6 +24,7 @@ __all__ = [
     "Verification",
     "WrongCodeError",
     "registration_password",
+    "registration_role",
     "session_expiry",
     "session_renewal",
     "validate_password",

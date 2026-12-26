@@ -1,6 +1,13 @@
 """Публичные команды и операции с учениками."""
 
-from .student_service import CreateStudent, OperationRejectedError, StudentService
+from .connection_service import ConnectionService
+from .student_service import CreateStudent, OperationRejectedError, StudentChanges, StudentService
 
 
-__all__ = ["OperationRejectedError", "CreateStudent", "StudentService"]
+__all__ = [
+    "ConnectionService",
+    "OperationRejectedError",
+    "CreateStudent",
+    "StudentService",
+    "StudentChanges",
+]

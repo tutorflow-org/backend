@@ -13,7 +13,7 @@ from .models import Base
 from .operations import ReceiptRow
 
 
-REVISION = "0006"
+REVISION = "0012"
 metadata = Base.metadata
 __all__ = [
     "REVISION",

@@ -3,7 +3,7 @@
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import DateTime, ForeignKey, Index, String, func
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, String, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import Base, Timestamps
@@ -25,11 +25,20 @@ class AccountRow(Timestamps, Base):
 
 class RegistrationRow(Timestamps, Base):
     __tablename__ = "registrations"
+    __table_args__ = (
+        CheckConstraint("role IN ('tutor', 'student')", name="ck_registration_role"),
+        CheckConstraint(
+            "target_role IS NULL OR target_role IN ('tutor', 'student')",
+            name="ck_registration_target_role",
+        ),
+    )
 
     id: Mapped[UUID] = mapped_column(primary_key=True)
     email: Mapped[str] = mapped_column(String(320), unique=True)
     password_hash: Mapped[str | None]
     pending_id: Mapped[UUID | None]
+    role: Mapped[str] = mapped_column(String(24), server_default="tutor")
+    target_role: Mapped[str | None] = mapped_column(String(24))
     target_id: Mapped[UUID | None]
     target_hash: Mapped[str | None]
     queued_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -80,3 +89,32 @@ class LoginAttemptRow(Base):
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), index=True
     )
     blocked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class SecurityMailRow(Timestamps, Base):
+    __tablename__ = "account_security_mail"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    kind: Mapped[str] = mapped_column(String(24))
+    email: Mapped[str] = mapped_column(String(320))
+    account_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("accounts.id", ondelete="CASCADE"), index=True
+    )
+    session_digest: Mapped[str | None] = mapped_column(String(64))
+    code_id: Mapped[UUID | None]
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    failures: Mapped[int]
+    pending_id: Mapped[UUID | None]
+    retry_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)
+    attempt: Mapped[int]
+
+
+Index("ix_account_security_mail_updated_at", SecurityMailRow.updated_at)
+Index(
+    "uq_account_security_code",
+    SecurityMailRow.kind,
+    SecurityMailRow.email,
+    unique=True,
+    postgresql_where=SecurityMailRow.kind.in_(("reset", "email")),
+    sqlite_where=SecurityMailRow.kind.in_(("reset", "email")),
+)

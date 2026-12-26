@@ -39,13 +39,21 @@ def create_session(
 
 
 async def get_session(
-    sessions: SessionRepository, token: str, now: datetime, *, active: bool
+    sessions: SessionRepository,
+    token: str,
+    now: datetime,
+    *,
+    active: bool,
+    expected_account: UUID | None = None,
 ) -> Session:
     digest = token_digest(token)
     record = await sessions.find(digest, for_update=active)
 
     if record is None:
         raise OperationRejectedError("session_required")
+
+    if expected_account is not None and record.account_id != expected_account:
+        raise OperationRejectedError("account_changed")
 
     expires_at = session_renewal(now, record.expires_at, active=active, remember=record.remember)
 

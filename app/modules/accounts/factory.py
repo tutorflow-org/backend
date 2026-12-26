@@ -2,7 +2,7 @@
 
 import secrets
 from asyncio import to_thread
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from contextlib import AsyncExitStack
 from dataclasses import dataclass
 from datetime import datetime
@@ -17,6 +17,8 @@ from .application import (
     MaintenanceService,
     ProfileService,
     RegistrationService,
+    SecurityDelivery,
+    SecurityService,
 )
 from .application.ports import Mailbox
 from .infrastructure import (
@@ -33,6 +35,7 @@ class Accounts:
     maintenance: MaintenanceService
     access: AccessService
     profile: ProfileService
+    security: SecurityService
 
 
 async def create_accounts(
@@ -45,8 +48,9 @@ async def create_accounts(
     blocklist_sha256: str | None = None,
     mailbox: Mailbox,
     now: Callable[[], datetime],
+    validate_invitation: Callable[[AsyncSession, str, datetime], Awaitable[bool]] | None = None,
 ) -> Accounts:
-    transaction = partial(open_transaction, sessions)
+    transaction = partial(open_transaction, sessions, validate_invitation=validate_invitation)
     passwords = Argon2Passwords(password_workers)
 
     resources.push_async_callback(passwords.aclose)
@@ -55,7 +59,8 @@ async def create_accounts(
     dummy_hash = await passwords.hash(secrets.token_urlsafe(32))
 
     blocked = await to_thread(PasswordBlocklist.load, blocklist_file, blocklist_sha256)
-    delivery = DeliveryService(transaction, codes, mailbox, now)
+    security_mail = SecurityDelivery(transaction, codes, mailbox, now)
+    delivery = DeliveryService(transaction, codes, mailbox, now, security_mail.resume_pending)
 
     return Accounts(
         registration=RegistrationService(
@@ -64,4 +69,5 @@ async def create_accounts(
         maintenance=MaintenanceService(transaction, now),
         access=AccessService(transaction, passwords, dummy_hash, now),
         profile=ProfileService(transaction, now),
+        security=SecurityService(transaction, passwords, security_mail, now, blocked.contains),
     )

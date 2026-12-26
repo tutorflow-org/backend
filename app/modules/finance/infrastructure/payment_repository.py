@@ -4,13 +4,19 @@ from dataclasses import dataclass
 from datetime import date
 from uuid import UUID
 
-from sqlalchemy import Subquery, func, select, true
+from sqlalchemy import Subquery, delete, func, select, true
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import utc
 
 from ..application.ports import Entry, Ledger, PaymentRecord, UnpaidLessons
 from .models import PaymentRow
+
+
+async def clear_payment(session: AsyncSession, tutor_id: UUID, lesson_id: UUID) -> None:
+    await session.execute(
+        delete(PaymentRow).where(PaymentRow.tutor_id == tutor_id, PaymentRow.lesson_id == lesson_id)
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -36,7 +42,19 @@ class SqlPayments:
         )
 
     async def find(self, lesson_id: UUID) -> PaymentRecord | None:
-        query = self._query().where(self.lessons.c.id == lesson_id)
+        lesson = self.lessons.c
+        names = self.students.c
+        query = (
+            self._query()
+            .join(
+                self.students, (names.id == lesson.student_id) & (names.tutor_id == lesson.tutor_id)
+            )
+            .where(
+                lesson.id == lesson_id,
+                lesson.hidden_at.is_(None),
+                names.archived_at.is_(None) | (lesson.ends_at <= names.archived_at),
+            )
+        )
         row = (await self.session.execute(query)).one_or_none()
 
         return PaymentRecord(*row) if row else None
@@ -70,11 +88,14 @@ class SqlPayments:
     ) -> Ledger:
         lesson = self.lessons.c
         names = self.students.c
-        query = self._query().add_columns(lesson.student_id, lesson.starts_at)
+        query = self._query().add_columns(
+            lesson.student_id, lesson.starts_at, lesson.ends_at, lesson.hidden_at
+        )
 
         if isinstance(selection, UnpaidLessons):
             query = query.where(
                 lesson.status == selection.status,
+                lesson.hidden_at.is_(None),
                 lesson.price >= selection.minimum_price,
                 PaymentRow.paid_on.is_(None),
             )
@@ -112,6 +133,10 @@ class SqlPayments:
                 page.c.starts_at,
                 page.c.price,
                 page.c.paid_on,
+                (
+                    page.c.hidden_at.is_not(None)
+                    | (names.archived_at.is_not(None) & (page.c.ends_at > names.archived_at))
+                ).label("read_only"),
             )
             .select_from(totals)
             .outerjoin(page, true())
@@ -126,7 +151,13 @@ class SqlPayments:
         rows = (await self.session.execute(statement)).all()
         items = [
             Entry(
-                row.lesson_id, row.student_id, row.name, utc(row.starts_at), row.price, row.paid_on
+                row.lesson_id,
+                row.student_id,
+                row.name,
+                utc(row.starts_at),
+                row.price,
+                row.paid_on,
+                row.read_only,
             )
             for row in rows
             if row.lesson_id is not None

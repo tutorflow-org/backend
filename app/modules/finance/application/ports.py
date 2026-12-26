@@ -24,6 +24,7 @@ class Entry:
     starts_at: datetime
     price: int
     paid_on: date | None
+    read_only: bool
 
 
 @dataclass(frozen=True, slots=True)

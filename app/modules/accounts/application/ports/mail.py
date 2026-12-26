@@ -11,6 +11,7 @@ class RegistrationMail:
     registration_id: UUID
     recipient: str = field(repr=False)
     code: str | None = field(repr=False)
+    kind: str = "registration"
 
 
 class Mailbox(Protocol):

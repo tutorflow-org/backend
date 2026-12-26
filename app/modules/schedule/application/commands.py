@@ -10,8 +10,9 @@ from .ports import Slot
 
 @dataclass(frozen=True, slots=True)
 class WeeklyRepeat:
-    until: date
+    until: date | None
     timezone: str
+    days: tuple[int, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -31,3 +32,17 @@ class UpdateLesson:
     price: int | None
     scope: Literal["one", "following"]
     confirmed_overlaps: tuple[Slot, ...] = ()
+    weekly: WeeklyRepeat | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class RestoreLesson:
+    status: Literal["completed", "cancelled"]
+    version: str
+    confirmed_overlaps: tuple[Slot, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class Removal:
+    scope: Literal["one", "following"]
+    action: Literal["delete", "finish"]

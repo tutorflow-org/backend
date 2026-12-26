@@ -51,7 +51,7 @@ async def test_concurrent_work_releases_connections_on_cancellation(case):
 
     async def interrupted():
         async with open_transaction(sessions) as tx:
-            await tx.accounts.create_tutor(account_id, case.email, "test-hash")
+            await tx.accounts.create_account(account_id, case.email, "test-hash", role="tutor")
 
             locked.set()
             await asyncio.Event().wait()

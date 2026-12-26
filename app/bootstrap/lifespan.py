@@ -1,7 +1,6 @@
 """Управление ресурсами одного экземпляра приложения."""
 
 import asyncio
-import json
 import logging
 from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import AsyncExitStack, asynccontextmanager
@@ -15,6 +14,7 @@ from app.database import create_database
 from app.database.schema import check_storage
 from app.modules import accounts, finance, schedule, students
 
+from .monitoring import ServiceMonitor
 from .settings import Settings, SmtpSettings
 
 
@@ -76,6 +76,7 @@ async def lifespan(
         services = await accounts.create_accounts(
             sessions,
             code_secret=settings.code_secret.get_secret_value(),
+            validate_invitation=students.validate_invitation,
             password_workers=settings.password_workers,
             resources=resources,
             blocklist_file=settings.password_blocklist_file,
@@ -90,8 +91,18 @@ async def lifespan(
             raise RuntimeError("Для prod нужен отдельный STUDENT_DATA_KEY.")
 
         student_key = key.get_secret_value() if key else None
-        student_service = students.create_students(
-            sessions, student_key, settings.code_secret.get_secret_value()
+        student_service, connection_service = students.create_students(
+            sessions,
+            student_key,
+            settings.code_secret.get_secret_value(),
+            now,
+            schedule.calendar_factory(finance.payment_dates),
+            students.ConnectionAdapters(
+                accounts.public_names,
+                schedule.connect_calendar,
+                schedule.student_lessons,
+                schedule.next_student_lesson,
+            ),
         )
         lesson_service = schedule.create_schedule(
             sessions,
@@ -111,38 +122,30 @@ async def lifespan(
 
         await check_storage(engine)
 
-
-        async def monitor() -> None:
-            stats = await services.maintenance.purge_expired()
-
-            stats.update(app.state.requests)
-
-            app.state.requests = {"total": 0, "server_errors": 0}
-
-            logging.getLogger("uvicorn.error").info(
-                json.dumps({"event": "service_sample", **stats})
-            )
-
-
-        app.state.requests = {"total": 0, "server_errors": 0}
+        monitor = ServiceMonitor(services.maintenance.purge_expired)
+        app.state.requests = monitor.requests
         delivery = services.registration.delivery
         app.state.engine = engine
         app.state.accounts = services
         app.state.students = student_service
+        app.state.connections = connection_service
         app.state.schedule = lesson_service
         app.state.finance = finance_service
 
         try:
             async with asyncio.TaskGroup() as group:
                 retry = group.create_task(_periodic(delivery.resume_pending, 5))
-                cleanup = group.create_task(_periodic(monitor, 60))
+                cleanup = group.create_task(_periodic(monitor.cleanup, 60))
+                reporting = group.create_task(_periodic(monitor.sample, 60))
 
                 try:
                     yield
                 finally:
                     retry.cancel()
                     cleanup.cancel()
+                    reporting.cancel()
         finally:
+            del app.state.connections
             del app.state.students
             del app.state.schedule
             del app.state.finance

@@ -19,7 +19,7 @@ router = APIRouter(prefix="/finances", tags=["Финансы"])
     "/paid",
     operation_id="listPaidLessons",
     summary="Оплачено за месяц",
-    responses=response_spec(401, 403, 422),
+    responses=response_spec(401, 403, 409, 422),
 )
 async def list_paid_lessons(
     tutor: TutorDep,
@@ -38,7 +38,7 @@ async def list_paid_lessons(
     "/outstanding",
     operation_id="listOutstandingLessons",
     summary="Ожидает оплаты за всё время",
-    responses=response_spec(401, 403, 422),
+    responses=response_spec(401, 403, 409, 422),
 )
 async def list_outstanding_lessons(
     tutor: TutorDep,
