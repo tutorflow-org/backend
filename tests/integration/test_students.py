@@ -34,7 +34,12 @@ async def test_student_ownership_and_replay(case):
     card = result.json()
     path = f"/api/students/{card['id']}"
 
-    assert (await client.get(path)).json() == {**data, "name": "Саша", "id": card["id"]}
+    assert (await client.get(path)).json() == {
+        **data,
+        "name": "Саша",
+        "id": card["id"],
+        "archived_at": None,
+    }
     assert (await client.post("/api/students", json=data, headers=headers)).json() == card
     assert (
         await client.post("/api/students", json={"name": "Маша"}, headers=headers)
@@ -124,3 +129,46 @@ async def test_invalid_terms_do_not_consume_request_key(case):
     assert (
         await case.client.post("/api/students", headers=headers, json={"name": "Саша"})
     ).status_code == 201
+
+
+@pytest.mark.br(id="BR-048")
+async def test_old_tab_cannot_read_or_change_a_different_workspace(case):
+    client = case.client
+    first = (await case.register()).json()["account_id"]
+    case.email = f"second-{uuid4().hex}@example.com"
+    second = (await case.register()).json()["account_id"]
+    student_id = await case.add_student()
+    client.headers["X-Expected-Account"] = first
+
+    for result in (
+        await case.command("/api/students", {"name": "Ученик прежнего профиля"}),
+        await client.get("/api/students"),
+        await client.get("/api/lessons"),
+        await case.command(
+            "/api/lessons",
+            {
+                "student_id": student_id,
+                "starts_at": "2027-01-02T10:00:00Z",
+                "duration": 60,
+                "price": 1500,
+            },
+        ),
+        await client.patch("/api/me/profile", json={"name": "Чужая правка"}),
+        await client.delete("/api/sessions/current"),
+    ):
+        assert result.status_code == 409
+        assert result.json()["code"] == "account_changed"
+
+    del client.headers["X-Expected-Account"]
+
+    assert (await case.command("/api/students", {"name": "Без владельца"})).status_code == 422
+
+    client.headers["X-Expected-Account"] = second
+    profile = (await client.get("/api/me/profile")).json()
+
+    assert profile["id"] == second
+    assert profile["name"] is None
+    assert [row["id"] for row in (await client.get("/api/students")).json()] == [student_id]
+    assert (await client.get("/api/lessons")).json() == []
+
+    await case.add_student()

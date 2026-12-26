@@ -5,7 +5,7 @@ from fastapi import APIRouter, Request, Response
 from app.api.errors import response_spec
 
 from ..application import MyProfile
-from .dependencies import ActivityHeader, ProfileDep, TokenDep, set_cookie
+from .dependencies import ActivityHeader, ExpectedAccount, ProfileDep, TokenDep, set_cookie
 from .schemas import ProfileView, UpdateProfile
 
 
@@ -40,12 +40,19 @@ async def get_my_profile(
 @router.patch(
     "/profile",
     operation_id="updateMyProfile",
-    responses=response_spec(401, 403, 422),
+    responses=response_spec(401, 403, 409, 422),
     summary="Сохранить изменённые поля",
 )
 async def update_my_profile(
-    body: UpdateProfile, service: ProfileDep, token: TokenDep, request: Request, response: Response
+    body: UpdateProfile,
+    expected_account: ExpectedAccount,
+    service: ProfileDep,
+    token: TokenDep,
+    request: Request,
+    response: Response,
 ) -> ProfileView:
-    result = await service.update_my_profile(token, body.command())
+    result = await service.update_my_profile(
+        token, body.command(), expected_account=expected_account
+    )
 
     return _profile_response(result, request, response)

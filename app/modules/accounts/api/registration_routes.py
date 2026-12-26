@@ -8,7 +8,7 @@ from app.api.parameters import CommandKey
 from .dependencies import RegistrationDep, check_budget, set_cookie
 from .schemas import (
     ConfirmRegistration,
-    RegisterTutor,
+    RegistrationInput,
     RegistrationReference,
     RegistrationView,
     SessionView,
@@ -25,10 +25,10 @@ router = APIRouter(prefix="/registrations", tags=["Регистрация"])
     dependencies=[Depends(check_budget)],
     description="При потере ответа повторите запрос с прежним ключом в течение суток.",
     status_code=202,
-    summary="Зарегистрировать репетитора",
+    summary="Начать регистрацию",
 )
 async def start_registration(
-    body: RegisterTutor, service: RegistrationDep, key: CommandKey
+    body: RegistrationInput, service: RegistrationDep, key: CommandKey
 ) -> RegistrationView:
     receipt = await service.start(body.command(), key=key)
 

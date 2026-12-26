@@ -1,4 +1,4 @@
-"""Доставка писем регистрации в локальный Maildir или через SMTP поверх TLS."""
+"""Доставка писем аккаунта в локальный Maildir или через SMTP поверх TLS."""
 
 import asyncio
 import logging
@@ -19,11 +19,27 @@ def _registration_letter(message: RegistrationMail) -> EmailMessage:
     letter = EmailMessage()
     letter["Message-ID"] = f"<{message.id}@registration.local>"
     letter["To"] = message.recipient
-    letter["Subject"] = "Регистрация"
-    letter["X-Registration-ID"] = str(message.registration_id)
+    subjects = {
+        "registration": "Регистрация",
+        "reset": "Восстановление пароля",
+        "email": "Подтверждение новой почты",
+        "password_changed": "Пароль изменён",
+        "email_changed": "Почта для входа изменена",
+    }
+    letter["Subject"] = subjects[message.kind]
+
+    if message.kind == "registration":
+        letter["X-Registration-ID"] = str(message.registration_id)
+
+    if message.code:
+        body = f"Код подтверждения: {message.code}"
+    elif message.kind == "registration":
+        body = "Войдите с прежним паролем или выберите «Забыли пароль?», чтобы восстановить доступ."
+    else:
+        body = f"{subjects[message.kind]}. Если это были не вы, обратитесь в поддержку."
 
     letter.set_content(
-        f"Код подтверждения: {message.code}" if message.code else "Войдите с прежним паролем.",
+        body,
         cte="quoted-printable",
     )
 

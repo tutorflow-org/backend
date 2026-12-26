@@ -8,6 +8,7 @@ from .repositories import (
     AccountRepository,
     MaintenanceRepository,
     RegistrationRepository,
+    SecurityRepository,
     SessionRepository,
 )
 
@@ -16,6 +17,7 @@ class UnitOfWork(Protocol):
     maintenance: MaintenanceRepository
     accounts: AccountRepository
     registrations: RegistrationRepository
+    security: SecurityRepository
     sessions: SessionRepository
 
     async def commit(self) -> None: ...

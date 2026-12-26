@@ -9,6 +9,7 @@ from ..domain import (
     Verification,
     WrongCodeError,
     registration_password,
+    registration_role,
     validate_password,
 )
 from .delivery_service import DeliveryService, stage_delivery
@@ -30,6 +31,7 @@ class StartRegistration:
     email: str = field(repr=False)
     password: str = field(repr=False)
     confirmation: str = field(repr=False)
+    invitation_token: str | None = field(default=None, repr=False)
 
 
 async def _get_request(
@@ -66,7 +68,11 @@ class RegistrationService:
         validate_password(data.password, data.confirmation, blocked=self.is_blocked(data.password))
 
         email = data.email.casefold()
-        command = RegistrationCommand.create(self.codes, key, "start", email, data.password)
+        token = data.invitation_token
+        invitation = () if token is None else (token,)
+        command = RegistrationCommand.create(
+            self.codes, key, "start", email, data.password, *invitation
+        )
         hashed = await self.passwords.hash(data.password)
 
         async with self.transaction() as tx:
@@ -74,6 +80,13 @@ class RegistrationService:
                 return receipt
 
             await tx.accounts.lock_email(email)
+
+            valid = (
+                await tx.registrations.invitation_is_valid(token, self.now())
+                if token is not None
+                else None
+            )
+            role = registration_role(invitation_valid=valid)
 
             previous = await tx.registrations.find_for_email(email)
 
@@ -83,7 +96,13 @@ class RegistrationService:
             existing = await tx.accounts.find_credentials(email)
             target = uuid4()
             current = previous or RegistrationRecord(target, email, None)
-            request = stage_delivery(current, target, None if existing else hashed, self.now())
+            request = stage_delivery(
+                current,
+                target,
+                None if existing else hashed,
+                self.now(),
+                role=role,
+            )
 
             if previous:
                 await tx.registrations.save(request)
@@ -148,7 +167,7 @@ class RegistrationService:
             )
             account_id = uuid7()
 
-            await tx.accounts.create_tutor(account_id, request.email, password)
+            await tx.accounts.create_account(account_id, request.email, password, role=request.role)
 
             if request.pending_id:
                 await tx.registrations.finish_command(

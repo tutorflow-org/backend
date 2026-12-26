@@ -13,10 +13,26 @@ from .lesson import (
     validate_period,
 )
 from .overlaps import conflict_ids
-from .weekly import series_zone, shift_start, weekly_intervals
+from .weekly import (
+    WINDOW,
+    local_time_exists,
+    occurrence,
+    series_zone,
+    shift_start,
+    validate_days,
+    validate_open_hours,
+    weekly_dates,
+    weekly_intervals,
+)
 
 
 __all__ = [
+    "WINDOW",
+    "occurrence",
+    "local_time_exists",
+    "validate_open_hours",
+    "validate_days",
+    "weekly_dates",
     "LessonEdit",
     "can_edit",
     "cancel",

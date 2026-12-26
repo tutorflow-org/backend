@@ -1,6 +1,7 @@
 """Подключение сценариев аккаунта и защищённой cookie браузера."""
 
 from dataclasses import dataclass
+from functools import partial
 from typing import Annotated, cast
 from uuid import UUID
 
@@ -10,8 +11,10 @@ from fastapi.security import APIKeyCookie
 from ..application import (
     AccessService,
     OperationRejectedError,
+    Owner,
     ProfileService,
     RegistrationService,
+    SecurityService,
     Session,
 )
 
@@ -34,6 +37,10 @@ async def registration_service(request: Request) -> RegistrationService:
 
 async def access_service(request: Request) -> AccessService:
     return cast(AccessService, request.app.state.accounts.access)
+
+
+async def security_service(request: Request) -> SecurityService:
+    return cast(SecurityService, request.app.state.accounts.security)
 
 
 async def profile_service(request: Request) -> ProfileService:
@@ -61,35 +68,69 @@ def set_cookie(request: Request, response: Response, session: Session) -> None:
 
 RegistrationDep = Annotated[RegistrationService, Depends(registration_service)]
 AccessDep = Annotated[AccessService, Depends(access_service)]
+SecurityDep = Annotated[SecurityService, Depends(security_service)]
 ProfileDep = Annotated[ProfileService, Depends(profile_service)]
 TokenDep = Annotated[str, Depends(session_token)]
+ExpectedAccount = Annotated[UUID, Header(alias="X-Expected-Account")]
 ActivityHeader = Annotated[bool, Header(alias="X-User-Activity")]
 
 
+async def optional_account(
+    service: ProfileDep,
+    token: Annotated[str | None, Depends(session_cookie)],
+    expected_account: Annotated[UUID | None, Header(alias="X-Expected-Account")] = None,
+) -> UUID | None:
+    if expected_account is None:
+        return None
+
+    if not token:
+        raise OperationRejectedError("session_required")
+
+    result = await service.get_my_profile(token, active=False, expected_account=expected_account)
+
+    return result.id
+
+
+OptionalAccountDep = Annotated[UUID | None, Depends(optional_account)]
+
+
+async def current_owner(token: TokenDep, expected_account: ExpectedAccount) -> Owner:
+    return Owner(expected_account, token)
+
+
+OwnerDep = Annotated[Owner, Depends(current_owner)]
+
+
 @dataclass(frozen=True, slots=True)
-class Tutor:
+class CurrentAccount:
     id: UUID
     timezone: str | None
 
 
-async def current_tutor(
+async def current_account(
+    role: str,
     service: ProfileDep,
     token: TokenDep,
     request: Request,
     response: Response,
+    expected_account: ExpectedAccount,
     active: ActivityHeader = False,
-) -> Tutor:
+) -> CurrentAccount:
     result = await service.get_my_profile(
-        token, active=active or request.method not in {"GET", "HEAD"}, tutor_only=True
+        token,
+        active=active or request.method not in {"GET", "HEAD"},
+        required_role=role,
+        expected_account=expected_account,
     )
 
     if result.session.is_renewed:
         set_cookie(request, response, result.session)
 
-    return Tutor(result.id, result.timezone)
+    return CurrentAccount(result.id, result.timezone)
 
 
-TutorDep = Annotated[Tutor, Depends(current_tutor)]
+TutorDep = Annotated[CurrentAccount, Depends(partial(current_account, "tutor"))]
+StudentDep = Annotated[CurrentAccount, Depends(partial(current_account, "student"))]
 
 
 def clear_cookie(request: Request, response: Response) -> None:

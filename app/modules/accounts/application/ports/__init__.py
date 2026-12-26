@@ -11,6 +11,8 @@ from .repositories import (
     ProfileRecordForUpdate,
     RegistrationRecord,
     RegistrationRepository,
+    SecurityMailRecord,
+    SecurityRepository,
     SessionRecord,
     SessionRepository,
 )
@@ -34,6 +36,8 @@ __all__ = [
     "RegistrationMail",
     "RegistrationRecord",
     "RegistrationRepository",
+    "SecurityMailRecord",
+    "SecurityRepository",
     "SessionRecord",
     "SessionRepository",
     "TransactionFactory",

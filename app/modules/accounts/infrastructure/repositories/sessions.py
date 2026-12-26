@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 from datetime import datetime
+from uuid import UUID
 
 from sqlalchemy import delete, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -38,3 +39,11 @@ class SqlSessions:
 
     async def delete(self, digest: str) -> None:
         await self.session.execute(delete(SessionRow).where(SessionRow.id == digest))
+
+    async def revoke_sessions(self, account_id: UUID, keep: str | None) -> None:
+        query = delete(SessionRow).where(SessionRow.account_id == account_id)
+
+        if keep:
+            query = query.where(SessionRow.id != keep)
+
+        await self.session.execute(query)

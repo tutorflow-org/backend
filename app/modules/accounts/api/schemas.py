@@ -1,22 +1,29 @@
 """Поля HTTP-запросов, команды сервисов и публичные ответы аккаунтов."""
 
+from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, SecretStr, StrictBool
 
-from ..application import Login, ProfileChanges, StartRegistration
+from ..application import Login, NewPassword, ProfileChanges, StartRegistration
 
 
-class RegisterTutor(BaseModel):
+class RegistrationInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     email: EmailStr
     password: SecretStr = Field(min_length=10, max_length=128)
     password_confirmation: SecretStr = Field(min_length=1, max_length=128)
+    invitation_token: SecretStr | None = Field(
+        default=None, min_length=1, max_length=512, repr=False
+    )
 
     def command(self) -> StartRegistration:
         return StartRegistration(
             email=self.email,
+            invitation_token=self.invitation_token.get_secret_value()
+            if self.invitation_token is not None
+            else None,
             password=self.password.get_secret_value(),
             confirmation=self.password_confirmation.get_secret_value(),
         )
@@ -70,6 +77,7 @@ class ProfileView(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: UUID
+    role: Literal["tutor", "student"]
     display_name: str
     name: str | None
     timezone: str | None
@@ -78,3 +86,46 @@ class ProfileView(BaseModel):
 class Receipt(BaseModel):
     action: str
     result_id: UUID
+
+
+class SecurityEmail(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    email: EmailStr
+
+
+class ConfirmEmailChange(SecurityEmail):
+    code: str = Field(pattern=r"^[0-9]{6}$", repr=False)
+
+
+class StartEmailChange(SecurityEmail):
+    current_password: SecretStr = Field(min_length=1, max_length=128)
+
+
+class PasswordFields(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    password: SecretStr = Field(min_length=10, max_length=128)
+    password_confirmation: SecretStr = Field(min_length=1, max_length=128)
+
+    def command(self) -> NewPassword:
+        return NewPassword(
+            self.password.get_secret_value(), self.password_confirmation.get_secret_value()
+        )
+
+
+class ConfirmPasswordReset(PasswordFields):
+    email: EmailStr
+    code: str = Field(pattern=r"^[0-9]{6}$", repr=False)
+
+
+class ChangePassword(PasswordFields):
+    current_password: SecretStr = Field(min_length=1, max_length=128)
+
+
+class SecurityMessage(BaseModel):
+    message: str
+
+
+class SecurityCodeSent(SecurityMessage):
+    retry_after: int

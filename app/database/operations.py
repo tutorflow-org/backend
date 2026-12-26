@@ -26,6 +26,14 @@ class ReceiptRow(Timestamps, Base):
     result_id: Mapped[UUID]
 
 
+async def lock_owner(session: AsyncSession, tutor_id: UUID) -> None:
+    if session.get_bind().dialect.name == "postgresql":
+        await session.execute(
+            text("SELECT pg_advisory_xact_lock(hashtextextended(:resource, 1))"),
+            {"resource": str(tutor_id)},
+        )
+
+
 @dataclass(slots=True)
 class SqlOperation[R]:
     repository: R
@@ -35,12 +43,17 @@ class SqlOperation[R]:
     conflict: Callable[[], Exception]
     pending: ReceiptRow | None = None
 
+    async def lock(self) -> None:
+        await lock_owner(self.session, self.tutor_id)
+
+    async def commit_projection(self) -> None:
+        if self.pending is not None:
+            raise RuntimeError("Ожидается подтверждение команды.")
+
+        await self.session.commit()
+
     async def replay(self, key: UUID, action: str, payload: object) -> UUID | None:
-        if self.session.get_bind().dialect.name == "postgresql":
-            await self.session.execute(
-                text("SELECT pg_advisory_xact_lock(hashtextextended(:resource, 1))"),
-                {"resource": str(self.tutor_id)},
-            )
+        await self.lock()
 
         raw = json.dumps([self.tutor_id, action, payload], sort_keys=True, default=str).encode()
         digest = hmac.digest(self.secret, raw, hashlib.sha256)

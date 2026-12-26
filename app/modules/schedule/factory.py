@@ -8,6 +8,7 @@ from sqlalchemy import Subquery
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.database.operations import transactions
+from app.modules.finance import clear_payment
 
 from .application import LessonService, OperationRejectedError
 from .infrastructure import SqlLessons
@@ -23,7 +24,7 @@ def create_schedule(
     return LessonService(
         transactions(
             sessions,
-            partial(SqlLessons, students=students, payments=payments),
+            partial(SqlLessons, students=students, payments=payments, remove_payment=clear_payment),
             secret.encode(),
             lambda: OperationRejectedError("command_conflict"),
         ),

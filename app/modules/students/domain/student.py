@@ -32,3 +32,11 @@ class Student:
             type(self.price) is not int or not 0 <= self.price <= 999999
         ):
             raise InvalidStudentError("invalid_price")
+
+
+def validate_transition(action: str, *, archived: bool, has_history: bool) -> None:
+    if action == "delete":
+        if has_history:
+            raise InvalidStudentError("student_history")
+    elif action != ("restore" if archived else "archive"):
+        raise InvalidStudentError("student_changed")

@@ -47,7 +47,7 @@ async def test_uncommitted_work_is_rolled_back(case, explicit):
     sessions = async_sessionmaker(case.engine)
 
     async with open_transaction(sessions) as tx:
-        await tx.accounts.create_tutor(uuid7(), case.email, "test-hash")
+        await tx.accounts.create_account(uuid7(), case.email, "test-hash", role="tutor")
 
         if explicit:
             await tx.rollback()

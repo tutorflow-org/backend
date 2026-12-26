@@ -49,3 +49,17 @@ def test_invalid_batch_has_no_partial_result(start, end):
 
     with pytest.raises(InvalidLessonError, match="invalid_series"):
         weekly_intervals(first, NOW.date() + timedelta(days=end), series_zone("UTC"), NOW)
+
+
+@pytest.mark.br(id="BR-013")
+def test_changing_only_anchor_offset_keeps_other_local_times():
+    zone = series_zone("Europe/Berlin")
+    anchor = datetime(2027, 10, 31, 0, 30, tzinfo=UTC)
+    other = datetime(2027, 10, 31, 1, 45, tzinfo=UTC)
+    target = anchor + timedelta(hours=1)
+
+    assert shift_start(anchor, anchor, target, zone) == target
+    assert shift_start(other, anchor, target, zone) == other
+    assert shift_start(other, anchor, target + timedelta(hours=1), zone) == other + timedelta(
+        hours=1
+    )

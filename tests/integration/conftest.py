@@ -78,6 +78,8 @@ class Case:
 
         assert response.status_code == 201, response.text
 
+        self.client.headers["X-Expected-Account"] = response.json()["account_id"]
+
         return response
 
     async def command(self, path, body=None, key=None):
@@ -105,6 +107,8 @@ class Case:
         result = await self.client.post("/api/sessions", json=self.login())
 
         assert result.status_code == 200, result.text
+
+        self.client.headers["X-Expected-Account"] = result.json()["account_id"]
 
     def login(self, **overrides):
         return {"email": self.email, "password": self.password, **overrides}

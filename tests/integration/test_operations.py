@@ -1,6 +1,8 @@
 """Проверки готовности, очистки и внешнего контракта ошибок."""
 
+import asyncio
 import json
+import logging
 from datetime import timedelta
 from uuid import UUID, uuid4
 
@@ -9,6 +11,7 @@ from httpx import ASGITransport, AsyncClient
 from sqlalchemy import insert, select, text
 
 from app.api.rate_limit import RequestBudget
+from app.bootstrap.monitoring import ServiceMonitor
 from app.database.schema import REVISION
 from app.modules.accounts.infrastructure.models import (
     CommandRow,
@@ -56,6 +59,9 @@ async def test_log_correlation_without_private_data(case, caplog, monkeypatch):
         )
 
     assert response.status_code == 500
+    assert case.app.state.requests["total"] == 2
+    assert case.app.state.requests["server_errors"] == 1
+    assert case.app.state.requests["client_errors"] == 0
 
     events = [
         json.loads(record.message) for record in caplog.records if record.name == "app.api.errors"
@@ -183,3 +189,57 @@ async def test_registration_without_command_key_stops_before_delivery(case):
     assert response.status_code == 422
     assert "Idempotency-Key" in response.json()["fields"]
     assert not case.mail.letters
+
+
+async def test_http_sample_continues_when_cleanup_stalls_or_fails(case, caplog):
+    started = asyncio.Event()
+    release = asyncio.Event()
+
+
+    async def failing_cleanup():
+        started.set()
+
+        await release.wait()
+
+        raise RuntimeError("cleanup failed")
+
+
+    monitor = ServiceMonitor(failing_cleanup, requests=case.app.state.requests)
+
+    caplog.set_level(logging.INFO, logger="uvicorn.error")
+
+    async with asyncio.timeout(3):
+        cleanup = asyncio.create_task(monitor.cleanup())
+
+        try:
+            await started.wait()
+
+            assert (await case.client.get("/health/live")).status_code == 200
+
+            await monitor.sample()
+        finally:
+            release.set()
+
+            with pytest.raises(RuntimeError, match="cleanup failed"):
+                await cleanup
+
+        assert (await case.client.get("/missing")).status_code == 404
+
+        await monitor.sample()
+
+        monitor.purge_expired = case.app.state.accounts.maintenance.purge_expired
+
+        await monitor.cleanup()
+        await monitor.sample()
+
+    first, second, recovered = [
+        json.loads(record.message) for record in caplog.records if record.name == "uvicorn.error"
+    ]
+
+    assert first["total"] == 1 and first["client_errors"] == 0
+    assert sum(value for key, value in first.items() if key.startswith("success_")) == 1
+    assert second["total"] == second["client_errors"] == 1
+    assert second["cleanup_age_seconds"] is None
+    assert recovered["total"] == 0
+    assert recovered["cleanup_age_seconds"] >= 0
+    assert "mail_pending" in recovered

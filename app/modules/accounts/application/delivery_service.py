@@ -2,7 +2,7 @@
 
 import asyncio
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Coroutine
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from uuid import UUID, uuid4
@@ -26,13 +26,19 @@ logger = logging.getLogger(__name__)
 
 
 def stage_delivery(
-    current: RegistrationRecord, target: UUID, password_hash: str | None, now: datetime
+    current: RegistrationRecord,
+    target: UUID,
+    password_hash: str | None,
+    now: datetime,
+    *,
+    role: str | None = None,
 ) -> RegistrationRecord:
     return replace(
         current,
         pending_id=uuid4(),
         target_id=target,
         target_hash=password_hash,
+        target_role=role or current.role,
         queued_at=now,
         retry_at=now + LEASE,
         attempt=1,
@@ -45,6 +51,7 @@ def _settle(current: RegistrationRecord, sent_at: datetime | None) -> Registrati
         pending_id=None,
         target_id=None,
         target_hash=None,
+        target_role=None,
         queued_at=None,
         retry_at=None,
         attempt=0,
@@ -57,6 +64,7 @@ def _settle(current: RegistrationRecord, sent_at: datetime | None) -> Registrati
         changed,
         id=current.target_id or current.id,
         password_hash=current.target_hash,
+        role=current.target_role or current.role,
         code_id=current.pending_id if current.target_hash else None,
         sent_at=sent_at,
         failures=0,
@@ -69,6 +77,7 @@ class DeliveryService:
     codes: RegistrationCodes
     mailbox: Mailbox
     now: Callable[[], datetime]
+    resume_security: Callable[[], Coroutine[object, object, None]]
 
     async def deliver(self, request: RegistrationRecord) -> None:
         if request.pending_id is None or request.target_id is None:
@@ -141,5 +150,7 @@ class DeliveryService:
             await tx.commit()
 
         async with asyncio.TaskGroup() as group:
+            group.create_task(self.resume_security())
+
             for request in claimed:
                 group.create_task(self._recover(request))

@@ -49,11 +49,28 @@ def _migration_check(env: dict[str, str]) -> None:
         )
         conn.execute(
             "INSERT INTO lessons (id,tutor_id,student_id,starts_at,ends_at,price,status) "
-            "SELECT gen_random_uuid(),tutor_id,id,now(),now()+interval '1 hour',900,'planned' FROM students"
+            "SELECT gen_random_uuid(),tutor_id,id,date_trunc('minute',now()),date_trunc('minute',now())+interval '1 hour',900,'planned' FROM students"
         )
         conn.execute(
             "INSERT INTO lesson_payments (lesson_id,tutor_id,paid_on,version) "
             "SELECT id,tutor_id,current_date,gen_random_uuid() FROM lessons"
+        )
+
+    migrate("upgrade", "0006")
+
+    with psycopg.connect(url) as conn:
+        conn.execute(
+            "WITH series AS (SELECT gen_random_uuid() AS id) "
+            "INSERT INTO lessons (id,tutor_id,student_id,starts_at,ends_at,price,status,"
+            "series_id,series_index,series_timezone) "
+            "SELECT gen_random_uuid(),l.tutor_id,l.student_id,l.starts_at + n * interval '7 days',"
+            "l.ends_at + n * interval '7 days',l.price,'planned',series.id,n-1,'Asia/Krasnoyarsk' "
+            "FROM lessons l CROSS JOIN series CROSS JOIN generate_series(1,3) AS n"
+        )
+
+        conn.execute(
+            "UPDATE lessons SET starts_at = starts_at + interval '1 day', "
+            "ends_at = ends_at + interval '1 day' WHERE series_index = 1"
         )
 
     migrate("upgrade", "head")
@@ -76,7 +93,43 @@ def _migration_check(env: dict[str, str]) -> None:
         ).fetchall() != [(900, None, None, None)]:
             raise RuntimeError("При обновлении изменилось разовое занятие или его оплата")
 
-    print("0001 → 0005 → head · accounts, delivery, single lesson and payment OK", flush=True)
+        if conn.execute(
+            "SELECT count(*), count(*) FILTER (WHERE l.is_exception), "
+            "bool_and(l.series_date = t.starts_on + l.series_index * 7), "
+            "bool_and(t.generated_until = t.starts_on + 14 AND t.next_index = 3 "
+            "AND t.duration = 60 AND t.price = 900 AND json_array_length(t.days) = 1) "
+            "FROM lessons l JOIN lesson_series t ON (t.tutor_id,t.id)=(l.tutor_id,l.series_id)"
+        ).fetchone() != (3, 1, True, True):
+            raise RuntimeError("При обновлении изменились позиции старой серии или разовый перенос")
+
+    before = _recovery_snapshot(url, "postgres")
+
+    migrate("downgrade", "0008")
+    migrate("upgrade", "head")
+
+    if _recovery_snapshot(url, "postgres") != before:
+        raise RuntimeError("Повтор миграции изменил занятия или платежи")
+
+    print(
+        "0001 → 0005 → 0006 → head → 0008 → head · accounts, delivery, series and payment OK",
+        flush=True,
+    )
+
+
+def _recovery_snapshot(url: str, database: str) -> list[tuple[object, ...]]:
+    with psycopg.connect(
+        url.replace("postgresql+psycopg:", "postgresql:"), dbname=database
+    ) as conn:
+        return conn.execute(
+            "SELECT a.name, s.name, l.id, l.tutor_id, l.student_id, l.starts_at, l.ends_at, "
+            "l.series_id, l.series_index, l.series_timezone, l.price, l.status, p.paid_on, p.version, "
+            "l.series_date, l.is_exception, l.hidden_at, t.days::text, t.until, t.starts_on, t.next_index "
+            "FROM accounts a JOIN students s ON s.tutor_id=a.id "
+            "JOIN lessons l ON l.student_id=s.id AND l.tutor_id=a.id "
+            "LEFT JOIN lesson_series t ON t.id=l.series_id AND t.tutor_id=a.id "
+            "LEFT JOIN lesson_payments p ON p.lesson_id=l.id AND p.tutor_id=a.id "
+            "WHERE a.email='test@example.org' ORDER BY l.id"
+        ).fetchall()
 
 
 def _image_check(image: str, container: str, password: str) -> None:
@@ -198,23 +251,12 @@ def check(image: str | None, reports: Path | None) -> None:
             "/tmp/backup.dump",
         )
 
-        if (
-            docker(
-                "exec",
-                container,
-                "psql",
-                "-U",
-                "postgres",
-                "-d",
-                "restore_check",
-                "-Atc",
-                "SELECT name FROM accounts WHERE email='test@example.org'",
-            )
-            != "Ира"
-        ):
-            raise RuntimeError("Восстановление тестовых данных не подтверждено")
+        expected = _recovery_snapshot(url, "postgres")
 
-        print("pg_dump → pg_restore: separate database and sample profile OK", flush=True)
+        if len(expected) != 4 or _recovery_snapshot(url, "restore_check") != expected:
+            raise RuntimeError("При восстановлении изменились данные занятий, серии или оплаты")
+
+        print("pg_dump → pg_restore: profile, student, lessons, series and payment OK", flush=True)
 
         for args in (("downgrade", "base"), ("upgrade", "head")):
             subprocess.run(["alembic", *args], check=True, env=env)
