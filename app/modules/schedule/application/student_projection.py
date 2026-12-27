@@ -38,7 +38,11 @@ def _project_series(
                 continue
 
             yield StudentLesson(
-                occurrence_id(template.id, offset, day), slot.starts_at, slot.ends_at, PLANNED
+                occurrence_id(template.id, offset, day),
+                slot.starts_at,
+                slot.ends_at,
+                PLANNED,
+                topic=template.topic,
             )
 
             if end is None:

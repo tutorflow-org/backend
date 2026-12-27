@@ -23,6 +23,7 @@ class CreateLesson:
     price: int
     confirmed_overlaps: tuple[Slot, ...] = ()
     weekly: WeeklyRepeat | None = None
+    topic: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -33,6 +34,7 @@ class UpdateLesson:
     scope: Literal["one", "following"]
     confirmed_overlaps: tuple[Slot, ...] = ()
     weekly: WeeklyRepeat | None = None
+    topic: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

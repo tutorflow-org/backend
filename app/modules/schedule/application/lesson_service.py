@@ -60,6 +60,7 @@ class LessonView(LessonRecord):
     series_start_time: str | None
     series_duration: int | None
     series_price: int | None
+    series_topic: str | None
     student_archived: bool
 
     @classmethod
@@ -91,7 +92,9 @@ class LessonView(LessonRecord):
             series.starts_at.isoformat(timespec="minutes") if series else None,
             series.duration if series else None,
             series.price if series else None,
+            series.topic if series else None,
             archived,
+            topic=row.topic,
             series_id=row.series_id,
         )
 
@@ -158,7 +161,11 @@ async def _revise(
     repository: LessonRepository, first: LessonRecord, command: UpdateLesson, now: datetime
 ) -> UUID:
     edit = LessonEdit(
-        command.starts_at, command.duration, command.price, command.scope == "following"
+        command.starts_at,
+        command.duration,
+        command.price,
+        command.scope == "following",
+        command.topic,
     )
 
     edit.validate(first.series_id is not None, command.weekly is not None)
@@ -203,6 +210,7 @@ async def _revise(
         starts_at=slot.starts_at,
         ends_at=slot.ends_at,
         price=price,
+        topic=first.topic if edit.topic is None else edit.topic or None,
         is_exception=first.is_exception or (first.series_id is not None and slot != current),
     )
 
@@ -224,6 +232,9 @@ class LessonService:
 
     async def create_lesson(self, tutor_id: UUID, key: UUID, command: CreateLesson) -> LessonView:
         payload = asdict(command)
+
+        if not command.topic:
+            payload.pop("topic")
 
         if command.weekly is None:
             payload.pop("weekly")
@@ -260,9 +271,12 @@ class LessonService:
         self, tutor_id: UUID, lesson_id: UUID, key: UUID, command: UpdateLesson
     ) -> LessonView:
         async with self.transaction(tutor_id) as tx:
-            previous = await tx.replay(
-                key, "updateLesson", {"lesson_id": lesson_id, **asdict(command)}
-            )
+            payload = {"lesson_id": lesson_id, **asdict(command)}
+
+            if command.topic is None:
+                payload.pop("topic")
+
+            previous = await tx.replay(key, "updateLesson", payload)
 
             if previous is not None:
                 return LessonView.at(await _get_lesson(tx.repository, previous), self.now())

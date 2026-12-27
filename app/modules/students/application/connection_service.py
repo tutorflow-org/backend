@@ -90,7 +90,13 @@ async def _card(repo: ConnectionRepository, tutor_id: UUID, student_id: UUID) ->
 
 def _visible(lesson: LessonSlot, tutor: Tutor) -> VisibleLesson:
     return VisibleLesson(
-        lesson.id, lesson.starts_at, lesson.ends_at, lesson.status, tutor.id, tutor.name
+        lesson.id,
+        lesson.starts_at,
+        lesson.ends_at,
+        lesson.status,
+        tutor.id,
+        tutor.name,
+        topic=lesson.topic,
     )
 
 

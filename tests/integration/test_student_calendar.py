@@ -67,7 +67,7 @@ async def test_connection_snapshot_distinguishes_prior_and_later_cancellations(c
         (current, "planned"),
         (after, "cancelled"),
     ]
-    assert set(asdict(lessons[0])) == {"id", "starts_at", "ends_at", "status"}
+    assert set(asdict(lessons[0])) == {"id", "starts_at", "ends_at", "status", "topic"}
     assert not await read(case, uuid4(), student, joined, *window)
 
     async with AsyncSession(case.engine) as session:

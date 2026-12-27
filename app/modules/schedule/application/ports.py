@@ -10,6 +10,7 @@ from uuid import UUID
 
 @dataclass(frozen=True, slots=True)
 class StudentLesson:
+    topic: str | None = field(default=None, kw_only=True)
     id: UUID
     starts_at: datetime
     ends_at: datetime
@@ -18,6 +19,7 @@ class StudentLesson:
 
 @dataclass(frozen=True, slots=True)
 class StudentSeries:
+    topic: str | None = field(default=None, kw_only=True)
     id: UUID
     timezone: str
     starts_at: time
@@ -39,6 +41,7 @@ class Slot:
 
 @dataclass(frozen=True, slots=True)
 class Series:
+    topic: str | None = field(default=None, kw_only=True)
     id: UUID
     student_id: UUID
     timezone: str
@@ -55,6 +58,7 @@ class Series:
 
 @dataclass(frozen=True, slots=True)
 class LessonRecord(Slot):
+    topic: str | None = field(default=None, kw_only=True)
     student_id: UUID
     student_name: str
     price: int

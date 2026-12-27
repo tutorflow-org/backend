@@ -1,7 +1,7 @@
 """Чтение цен из расписания, запись оплаты и страницы с общим итогом."""
 
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime
 from uuid import UUID
 
 from sqlalchemy import Subquery, delete, func, select, true
@@ -164,3 +164,48 @@ class SqlPayments:
         ]
 
         return Ledger(int(rows[0].total), rows[0].size, items)
+
+    async def daily_receipts(self, start: date, end: date) -> list[tuple[date, int]]:
+        lesson = self.lessons.c
+        query = (
+            select(PaymentRow.paid_on, func.sum(lesson.price))
+            .select_from(self.lessons)
+            .join(
+                PaymentRow,
+                (PaymentRow.lesson_id == lesson.id) & (PaymentRow.tutor_id == lesson.tutor_id),
+            )
+            .where(
+                lesson.tutor_id == self.tutor_id,
+                PaymentRow.paid_on >= start,
+                PaymentRow.paid_on < end,
+            )
+            .group_by(PaymentRow.paid_on)
+        )
+
+        return [(paid, int(amount)) for paid, amount in await self.session.execute(query)]
+
+    async def expected(
+        self, start: datetime, end: datetime, now: datetime
+    ) -> list[tuple[UUID, str, datetime, int, str]]:
+        lesson = self.lessons.c
+        s = self.students.c
+        query = (
+            self._query()
+            .join(self.students, (s.id == lesson.student_id) & (s.tutor_id == lesson.tutor_id))
+            .add_columns(s.name, lesson.starts_at, lesson.status)
+            .where(
+                lesson.starts_at >= start,
+                lesson.starts_at < end,
+                lesson.hidden_at.is_(None),
+                lesson.price > 0,
+                PaymentRow.paid_on.is_(None),
+                (lesson.status == "completed")
+                | ((lesson.status == "planned") & (lesson.ends_at > now) & s.archived_at.is_(None)),
+            )
+            .order_by(lesson.starts_at, lesson.id)
+        )
+
+        return [
+            (r.lesson_id, r.name, utc(r.starts_at), r.price, r.status)
+            for r in await self.session.execute(query)
+        ]

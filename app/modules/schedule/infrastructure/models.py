@@ -44,6 +44,7 @@ class LessonRow(Timestamps, Base):
     student_id: Mapped[UUID]
     starts_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     ends_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    topic: Mapped[str | None] = mapped_column(String(150))
     price: Mapped[int]
     series_id: Mapped[UUID | None]
     series_index: Mapped[int | None]
@@ -79,6 +80,7 @@ class SeriesRow(Timestamps, Base):
     next_index: Mapped[int]
     excluded: Mapped[list[str]] = mapped_column(JSON)
     duration: Mapped[int]
+    topic: Mapped[str | None] = mapped_column(String(150))
     price: Mapped[int]
     hidden_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 

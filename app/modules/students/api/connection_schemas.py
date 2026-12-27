@@ -41,6 +41,7 @@ class TutorView(BaseModel):
 
 
 class StudentLessonView(BaseModel):
+    topic: str | None = None
     model_config = ConfigDict(from_attributes=True)
     id: UUID
     tutor_id: UUID

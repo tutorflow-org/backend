@@ -61,3 +61,31 @@ class LedgerView(BaseModel):
     total: int
     count: int
     items: list[LedgerItem]
+
+
+class ReportMonth(BaseModel):
+    start: date
+    value: int
+
+
+class ExpectedLesson(BaseModel):
+    id: UUID
+    student_name: str
+    starts_at: datetime
+    price: int
+
+
+class FinanceReport(BaseModel):
+    months: list[ReportMonth]
+    month: date
+    amount: int
+    compare: int
+    previous: date
+    last_day: date
+    received: int
+    waiting: int
+    planned: int
+    unpaid: list[ExpectedLesson]
+    upcoming: list[ExpectedLesson]
+    expected: int
+    forecast: int

@@ -163,6 +163,7 @@ async def test_new_connection_cannot_see_past_or_private_information_and_old_one
             "tutor_id",
             "tutor_name",
             "overlaps",
+            "topic",
             "status",
         }
         assert "Саша" not in str(data)

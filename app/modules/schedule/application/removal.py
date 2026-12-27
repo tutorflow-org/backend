@@ -17,6 +17,7 @@ def lesson_version(row: LessonRecord) -> str:
         row.ends_at.isoformat(),
         row.status,
         row.price,
+        row.topic,
         row.paid_on,
         row.payment_version,
         row.revision,
