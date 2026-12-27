@@ -19,6 +19,7 @@ class StudentSummary:
 @dataclass(frozen=True, slots=True)
 class StudentCard(StudentSummary):
     contacts: str | None = field(repr=False)
+    guardian: str | None = field(default=None, repr=False, kw_only=True)
     notes: str | None = field(repr=False)
     archived_at: datetime | None = None
 
@@ -111,6 +112,7 @@ class Membership:
 
 @dataclass(frozen=True, slots=True)
 class LessonSlot:
+    topic: str | None = field(default=None, kw_only=True)
     id: UUID
     starts_at: datetime
     ends_at: datetime

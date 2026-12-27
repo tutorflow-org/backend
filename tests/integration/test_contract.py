@@ -123,7 +123,7 @@ async def test_lesson_patch_matches_schema_for_missing_null_and_valid_fields(cas
     bounds = {"duration": (1, 720), "price": (0, 999999)}
 
     assert {tuple(item["required"]) for item in schema["allOf"][0]["anyOf"]} == {
-        (name,) for name in (*fields, "weekly")
+        (name,) for name in (*fields, "weekly", "topic")
     }
     assert (await case.update_lesson(lesson["id"], {})).status_code == 422
 

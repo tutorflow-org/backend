@@ -30,6 +30,7 @@ class SqlStudents:
                 duration=card.duration,
                 price=card.price,
                 contacts=self.private.encrypt(card.contacts, self.tutor_id, card.id, "contacts"),
+                guardian=self.private.encrypt(card.guardian, self.tutor_id, card.id, "guardian"),
                 notes=self.private.encrypt(card.notes, self.tutor_id, card.id, "notes"),
             )
         )
@@ -52,12 +53,13 @@ class SqlStudents:
             self.private.decrypt(row.contacts, self.tutor_id, row.id, "contacts"),
             self.private.decrypt(row.notes, self.tutor_id, row.id, "notes"),
             utc(row.archived_at) if row.archived_at else None,
+            guardian=self.private.decrypt(row.guardian, self.tutor_id, row.id, "guardian"),
         )
 
     async def update(self, card: StudentCard, fields: set[str]) -> None:
         values = {key: getattr(card, key) for key in fields}
 
-        for key in fields & {"contacts", "notes"}:
+        for key in fields & {"contacts", "guardian", "notes"}:
             values[key] = self.private.encrypt(values[key], self.tutor_id, card.id, key)
 
         await self.session.execute(

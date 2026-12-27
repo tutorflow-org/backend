@@ -25,6 +25,7 @@ class CreateStudent:
     price: int | None = None
     contacts: str | None = field(default=None, repr=False)
     notes: str | None = field(default=None, repr=False)
+    guardian: str | None = field(default=None, repr=False)
 
 
 class StudentChanges(TypedDict, total=False):
@@ -33,6 +34,7 @@ class StudentChanges(TypedDict, total=False):
     price: int | None
     contacts: str | None
     notes: str | None
+    guardian: str | None
 
 
 async def _get_student(repo: StudentRepository, student_id: UUID) -> StudentCard:
@@ -71,7 +73,12 @@ class StudentService:
             raise OperationRejectedError(str(error)) from error
 
         async with self.transaction(tutor_id) as tx:
-            previous = await tx.replay(key, "createStudent", asdict(command))
+            payload = asdict(command)
+
+            if command.guardian is None:
+                payload.pop("guardian")
+
+            previous = await tx.replay(key, "createStudent", payload)
 
             if previous is not None:
                 return await _get_student(tx.repository, previous)
@@ -83,6 +90,7 @@ class StudentService:
                 student.price,
                 student.contacts,
                 student.notes,
+                guardian=command.guardian,
             )
 
             tx.repository.add(card)

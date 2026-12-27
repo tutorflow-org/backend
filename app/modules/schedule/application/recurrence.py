@@ -34,6 +34,7 @@ def planned(
     series: Series | None = None,
     index: int | None = None,
     day: date | None = None,
+    topic: str | None = None,
 ) -> LessonRecord:
     if series:
         assert index is not None and day is not None
@@ -49,6 +50,7 @@ def planned(
         student_id=student_id,
         student_name=name,
         price=price,
+        topic=series.topic if series else topic,
         status=PLANNED,
         paid_on=None,
         payment_version=None,
@@ -66,7 +68,11 @@ async def plan(command: CreateLesson, student_name: str, now: datetime) -> list[
     first = Interval.plan(command.starts_at, command.duration, command.price)
 
     if command.weekly is None:
-        return [planned(command.student_id, student_name, first, command.price)]
+        return [
+            planned(
+                command.student_id, student_name, first, command.price, topic=command.topic or None
+            )
+        ]
 
     weekly = command.weekly
     zone = await asyncio.to_thread(series_zone, weekly.timezone)
@@ -84,6 +90,7 @@ async def plan(command: CreateLesson, student_name: str, now: datetime) -> list[
         command.duration,
         command.price,
         len(slots),
+        topic=command.topic or None,
     )
 
     return [

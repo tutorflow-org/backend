@@ -28,6 +28,7 @@ def series_record(row: SeriesRow) -> Series:
         row.price,
         row.next_index,
         frozenset(date.fromisoformat(value) for value in row.excluded),
+        topic=row.topic,
     )
 
 
@@ -43,6 +44,7 @@ def apply_series(row: SeriesRow, series: Series) -> None:
     row.excluded = sorted(day.isoformat() for day in series.excluded)
     row.duration = series.duration
     row.price = series.price
+    row.topic = series.topic
 
 
 def lesson_row(tutor_id: UUID, lesson: LessonRecord) -> LessonRow:
@@ -53,6 +55,7 @@ def lesson_row(tutor_id: UUID, lesson: LessonRecord) -> LessonRow:
         starts_at=lesson.starts_at,
         ends_at=lesson.ends_at,
         price=lesson.price,
+        topic=lesson.topic,
         status=lesson.status,
         series_id=lesson.series_id,
         series_index=lesson.series_index,
@@ -111,6 +114,7 @@ class SqlLessons:
                 row.id,
                 utc(row.starts_at),
                 utc(row.ends_at),
+                topic=row.topic,
                 series_id=row.series_id,
                 conflict_student=row.name,
             )
@@ -241,6 +245,7 @@ class SqlLessons:
                     "starts_at": lesson.starts_at,
                     "ends_at": lesson.ends_at,
                     "price": lesson.price,
+                    "topic": lesson.topic,
                     "status": lesson.status,
                     "series_date": lesson.series_date,
                     "is_exception": lesson.is_exception,

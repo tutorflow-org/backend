@@ -78,6 +78,7 @@ def _template(
         days=days,
         until=until,
         generated_until=generated_until,
+        topic=series.topic if command.topic is None else command.topic or None,
         price=command.price if command.price is not None else series.price,
         duration=command.duration if command.duration is not None else series.duration,
         excluded=excluded,
@@ -103,6 +104,7 @@ def _change(
         starts_at=slot.starts_at,
         ends_at=slot.ends_at,
         series_date=day,
+        topic=row.topic if edit.topic is None else series.topic,
         price=price,
         series=series,
     )

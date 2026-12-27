@@ -30,6 +30,9 @@ class PublicLesson(Protocol):
     @property
     def status(self) -> str: ...
 
+    @property
+    def topic(self) -> str | None: ...
+
 
 @dataclass(frozen=True, slots=True)
 class ConnectionAdapters:
@@ -49,7 +52,7 @@ def _digest(token: str) -> bytes:
 
 
 def _slot(row: PublicLesson) -> LessonSlot:
-    return LessonSlot(row.id, row.starts_at, row.ends_at, row.status)
+    return LessonSlot(row.id, row.starts_at, row.ends_at, row.status, topic=row.topic)
 
 
 async def validate_invitation(session: AsyncSession, token: str, now: datetime) -> bool:

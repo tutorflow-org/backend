@@ -32,6 +32,7 @@ class StudentRow(Timestamps, Base):
     duration: Mapped[int | None]
     price: Mapped[int | None]
     contacts: Mapped[bytes | None]
+    guardian: Mapped[bytes | None]
     notes: Mapped[bytes | None]
     archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 

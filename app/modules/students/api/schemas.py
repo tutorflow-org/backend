@@ -20,6 +20,7 @@ class StudentFields(BaseModel):
         description="Целые рубли за занятие. Ноль означает бесплатно.",
     )
     contacts: str | None = Field(default=None, max_length=2000, repr=False)
+    guardian: str | None = Field(default=None, max_length=2000, repr=False)
     notes: str | None = Field(default=None, max_length=10000, repr=False)
 
 
@@ -27,7 +28,9 @@ class StudentInput(StudentFields):
     name: str = Field(max_length=200)
 
     def command(self) -> CreateStudent:
-        return CreateStudent(self.name, self.duration, self.price, self.contacts, self.notes)
+        return CreateStudent(
+            self.name, self.duration, self.price, self.contacts, self.notes, self.guardian
+        )
 
 
 class StudentItem(BaseModel):
@@ -40,6 +43,7 @@ class StudentItem(BaseModel):
 
 class StudentView(StudentItem):
     contacts: str | None = Field(repr=False)
+    guardian: str | None = Field(default=None, repr=False)
     notes: str | None = Field(repr=False)
     archived_at: datetime | None
 

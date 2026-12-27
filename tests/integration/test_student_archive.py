@@ -39,6 +39,7 @@ async def test_partial_student_update_keeps_other_tab_fields_and_replay_does_not
         "contacts": "связь",
         "notes": "Вторая запись",
         "archived_at": None,
+        "guardian": None,
     }
     assert (await patch(case, student, {"price": None})).json()["price"] is None
 

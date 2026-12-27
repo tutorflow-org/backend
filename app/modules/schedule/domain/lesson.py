@@ -76,6 +76,7 @@ class LessonEdit:
     duration: int | None
     price: int | None
     following: bool
+    topic: str | None = None
 
     def validate(self, in_series: bool, weekly_change: bool = False) -> None:
         if (self.following and not in_series) or (weekly_change and not self.following):
@@ -85,6 +86,7 @@ class LessonEdit:
             self.starts_at is None
             and self.duration is None
             and self.price is None
+            and self.topic is None
             and not weekly_change
         ):
             raise InvalidLessonError("empty_update")

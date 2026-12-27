@@ -60,6 +60,7 @@ class WeeklyInput(BaseModel):
 class LessonInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
     student_id: UUID
+    topic: str = Field(default="", max_length=150, pattern=r"^[^\x00]*$")
     starts_at: Timestamp
     duration: StrictInt = Field(ge=1, le=720, description="Минуты")
     price: StrictInt = Field(
@@ -78,6 +79,7 @@ class LessonInput(BaseModel):
             self.price,
             tuple(Slot(s.id, s.starts_at, s.ends_at) for s in self.confirmed_overlaps),
             self.weekly.command() if self.weekly else None,
+            self.topic.strip() if self.topic is not None else None,
         )
 
 
@@ -85,7 +87,7 @@ def _require_lesson_change(schema: JsonSchemaValue) -> None:
     properties = schema["properties"]
     alternatives = [
         {"type": "object", "properties": {name: properties[name]}, "required": [name]}
-        for name in ("starts_at", "duration", "price", "weekly")
+        for name in ("starts_at", "duration", "price", "weekly", "topic")
     ]
 
     schema["allOf"] = [{"anyOf": alternatives}]
@@ -101,6 +103,9 @@ class LessonUpdate(BaseModel):
         default_factory=lambda: None
     )
     weekly: WeeklyInput | SkipJsonSchema[None] = Field(default_factory=lambda: None)
+    topic: Annotated[str, Field(max_length=150, pattern=r"^[^\x00]*$")] | SkipJsonSchema[None] = (
+        Field(default_factory=lambda: None)
+    )
     scope: Literal["one", "following"] = "one"
     confirmed_overlaps: list[Confirmation] = Field(default_factory=list[Confirmation])
 
@@ -119,6 +124,7 @@ class LessonUpdate(BaseModel):
             self.scope,
             tuple(Slot(s.id, s.starts_at, s.ends_at) for s in self.confirmed_overlaps),
             self.weekly.command() if self.weekly else None,
+            self.topic.strip() if self.topic is not None else None,
         )
 
 
@@ -143,6 +149,8 @@ class LessonResponse(BaseModel):
     series_start_time: str | None
     series_duration: int | None
     series_price: int | None
+    topic: str | None = None
+    series_topic: str | None = None
     is_exception: bool
     student_archived: bool
     version: str

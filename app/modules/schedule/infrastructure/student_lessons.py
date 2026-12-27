@@ -43,7 +43,13 @@ class StudentSchedule:
 
     def _visible(self, start: datetime):
         return (
-            select(LessonRow.id, LessonRow.starts_at, LessonRow.ends_at, LessonRow.status)
+            select(
+                LessonRow.id,
+                LessonRow.starts_at,
+                LessonRow.ends_at,
+                LessonRow.status,
+                LessonRow.topic,
+            )
             .where(
                 LessonRow.tutor_id == self.tutor_id,
                 LessonRow.student_id == self.student_id,
@@ -63,7 +69,7 @@ class StudentSchedule:
             query = query.where(LessonRow.ends_at <= archived_at)
 
         return [
-            StudentLesson(row.id, utc(row.starts_at), utc(row.ends_at), row.status)
+            StudentLesson(row.id, utc(row.starts_at), utc(row.ends_at), row.status, topic=row.topic)
             for row in await self.session.execute(query)
         ]
 
@@ -72,7 +78,9 @@ class StudentSchedule:
         row = (await self.session.execute(query)).one_or_none()
 
         return (
-            StudentLesson(row.id, utc(row.starts_at), utc(row.ends_at), row.status) if row else None
+            StudentLesson(row.id, utc(row.starts_at), utc(row.ends_at), row.status, topic=row.topic)
+            if row
+            else None
         )
 
     async def open_series(self, through: date) -> list[StudentSeries]:
@@ -85,6 +93,7 @@ class StudentSchedule:
             SeriesRow.duration,
             SeriesRow.next_index,
             SeriesRow.excluded,
+            SeriesRow.topic,
         ).where(
             SeriesRow.tutor_id == self.tutor_id,
             SeriesRow.student_id == self.student_id,
@@ -103,6 +112,7 @@ class StudentSchedule:
                 row.duration,
                 row.next_index,
                 frozenset(date.fromisoformat(value) for value in row.excluded),
+                topic=row.topic,
             )
             for row in await self.session.execute(query)
         ]
