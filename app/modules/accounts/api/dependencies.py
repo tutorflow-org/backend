@@ -104,11 +104,12 @@ OwnerDep = Annotated[Owner, Depends(current_owner)]
 @dataclass(frozen=True, slots=True)
 class CurrentAccount:
     id: UUID
+    role: str
     timezone: str | None
 
 
 async def current_account(
-    role: str,
+    role: str | None,
     service: ProfileDep,
     token: TokenDep,
     request: Request,
@@ -126,9 +127,10 @@ async def current_account(
     if result.session.is_renewed:
         set_cookie(request, response, result.session)
 
-    return CurrentAccount(result.id, result.timezone)
+    return CurrentAccount(result.id, result.role, result.timezone)
 
 
+AccountDep = Annotated[CurrentAccount, Depends(partial(current_account, None))]
 TutorDep = Annotated[CurrentAccount, Depends(partial(current_account, "tutor"))]
 StudentDep = Annotated[CurrentAccount, Depends(partial(current_account, "student"))]
 

@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker
 
 from app.database import create_database
 from app.database.schema import check_storage
-from app.modules import accounts, finance, schedule, students
+from app.modules import accounts, finance, learning, schedule, students
 
 from .monitoring import ServiceMonitor
 from .settings import Settings, SmtpSettings
@@ -131,6 +131,15 @@ async def lifespan(
         app.state.connections = connection_service
         app.state.schedule = lesson_service
         app.state.finance = finance_service
+        secret = settings.code_secret.get_secret_value()
+        app.state.learning = learning.create_learning(
+            sessions,
+            secret,
+            now,
+            students.learning_directory,
+            accounts.public_names,
+            students.private_fields(student_key, secret),
+        )
 
         try:
             async with asyncio.TaskGroup() as group:
@@ -148,6 +157,7 @@ async def lifespan(
             del app.state.connections
             del app.state.students
             del app.state.schedule
+            del app.state.learning
             del app.state.finance
             del app.state.accounts
             del app.state.engine

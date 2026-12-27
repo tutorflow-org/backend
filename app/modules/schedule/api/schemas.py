@@ -60,7 +60,7 @@ class WeeklyInput(BaseModel):
 class LessonInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
     student_id: UUID
-    topic: str = Field(default="", max_length=150, pattern=r"^[^\x00]*$")
+    topic: str = Field(default_factory=str, max_length=150, pattern=r"^[^\x00]*$")
     starts_at: Timestamp
     duration: StrictInt = Field(ge=1, le=720, description="Минуты")
     price: StrictInt = Field(

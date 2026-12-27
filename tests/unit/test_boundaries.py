@@ -12,6 +12,7 @@ MODULES = {
     "students": {"cryptography"},
     "schedule": set(),
     "finance": set(),
+    "learning": set(),
 }
 
 

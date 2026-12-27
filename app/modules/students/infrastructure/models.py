@@ -77,3 +77,22 @@ class ConnectionRow(Timestamps, Base):
     account_id: Mapped[UUID | None] = mapped_column(ForeignKey("accounts.id", ondelete="CASCADE"))
     connected_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+learning_directory = (
+    select(
+        StudentRow.id,
+        StudentRow.name,
+        StudentRow.tutor_id,
+        StudentRow.archived_at,
+        ConnectionRow.account_id,
+        ConnectionRow.expires_at,
+    )
+    .outerjoin(
+        ConnectionRow,
+        (ConnectionRow.student_id == StudentRow.id)
+        & (ConnectionRow.tutor_id == StudentRow.tutor_id)
+        & ConnectionRow.revoked_at.is_(None),
+    )
+    .subquery("learning_directory")
+)

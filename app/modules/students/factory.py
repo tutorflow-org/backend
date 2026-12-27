@@ -15,14 +15,7 @@ from .application.ports import StudentAccess, StudentCalendar
 from .infrastructure import ConnectionAdapters, PrivateFields, SqlConnections, SqlStudents
 
 
-def create_students(
-    sessions: async_sessionmaker[AsyncSession],
-    key: str | None,
-    secret: str,
-    now: Callable[[], datetime],
-    calendar: Callable[[AsyncSession, UUID], StudentCalendar],
-    adapters: ConnectionAdapters,
-) -> tuple[StudentService, ConnectionService]:
+def private_fields(key: str | None, secret: str) -> PrivateFields:
     material = (
         bytes.fromhex(key)
         if key is not None
@@ -32,7 +25,18 @@ def create_students(
     if len(material) != 32:
         raise ValueError("STUDENT_DATA_KEY должен содержать 32 байта в hex.")
 
-    private = PrivateFields(material)
+    return PrivateFields(material)
+
+
+def create_students(
+    sessions: async_sessionmaker[AsyncSession],
+    key: str | None,
+    secret: str,
+    now: Callable[[], datetime],
+    calendar: Callable[[AsyncSession, UUID], StudentCalendar],
+    adapters: ConnectionAdapters,
+) -> tuple[StudentService, ConnectionService]:
+    private = private_fields(key, secret)
 
 
     def repository(session: AsyncSession, tutor_id: UUID) -> SqlStudents:
