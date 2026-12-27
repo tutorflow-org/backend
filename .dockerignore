@@ -5,6 +5,8 @@
 !alembic.ini
 !app/
 !app/**/*.py
+!app/modules/learning/domain/questions.json
+!app/modules/learning/domain/originals.json
 !migrations/
 !migrations/**/*.py
 !migrations/script.py.mako

@@ -66,18 +66,18 @@ class LearningSettings(Input):
     portrait: Annotated[StrictInt, Field(ge=0, le=3)] | None
     dark: bool = False
     layout: dict[str, Any] = Field(default_factory=dict)
-    templates: list[WorkTemplate] = Field(default_factory=list, max_length=500)
+    templates: list[WorkTemplate] = Field(default_factory=list[WorkTemplate], max_length=500)
     writing: dict[str, dict[str, list[Answer]]] = Field(default_factory=dict)
     practice: dict[str, AnswerProgress] = Field(default_factory=dict, max_length=5)
-    opened: list[Index] = Field(default_factory=list)
-    favorites: list[Index] = Field(default_factory=list)
-    seen: list[str] = Field(default_factory=list, max_length=10)
+    opened: list[Index] = Field(default_factory=list[Index])
+    favorites: list[Index] = Field(default_factory=list[Index])
+    seen: list[str] = Field(default_factory=list[str], max_length=10)
 
 
 class LearningChange(Input):
     revision: int = Field(ge=0)
     settings: LearningSettings | None = None
-    changes: list[DeliveryChange] = Field(default_factory=list, max_length=150)
+    changes: list[DeliveryChange] = Field(default_factory=list[DeliveryChange], max_length=150)
 
     @model_validator(mode="after")
     def check_changes(self):

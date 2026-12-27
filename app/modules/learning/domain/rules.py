@@ -178,6 +178,7 @@ def revise(item: Data, change: Data, tutor: bool, today: str, bank: dict[int, Da
         progress = change["progress"]
 
         check_progress(progress, items)
+        require(progress["started"])
 
         if current["format"] == "paper":
             require(progress["done"] and not progress["saved"])
@@ -238,7 +239,9 @@ def visible(item: Data, tutor: bool, today: str, bank: dict[int, Data]) -> Data:
             corrections[key] = question["correct"]
 
     if tutor and not result["done"] and result["format"] != "practice":
-        result = result | {"saved": {}, "marks": []}
+        result = result.copy()
+        result["saved"] = {}
+        result["marks"] = []
         scores = {}
         corrections = {}
 

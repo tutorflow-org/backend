@@ -21,7 +21,7 @@ class LearningService:
         return self.now().astimezone(ZoneInfo("Europe/Moscow")).date().isoformat()
 
     def catalog(self, tutor: bool) -> Data:
-        questions = []
+        questions: list[Data] = []
 
         for q in self.bank.values():
             source = q.get("original")
@@ -31,7 +31,12 @@ class LearningService:
 
             keys = tutor and (not source or "keys" in source["allowed"])
 
-            questions.append(q if keys else q | {"correct": []})
+            questions.append(
+                q
+                if keys
+                else q
+                | {"correct": [], "multiple": bool(q.get("options")) and len(q["correct"]) > 1}
+            )
 
         return {"questions": questions, "variants": list(self.variants.values())}
 

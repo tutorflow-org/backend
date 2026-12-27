@@ -16,7 +16,7 @@ def check_original(q: dict[str, Any]) -> None:
     require(q["id"] >= 100000 and q["exam"] in {"ЕГЭ", "ОГЭ"} and q["position"] > 0)
     require(source["id"].strip() and source["attribution"].strip() and source["version"].strip())
 
-    url = urlparse(source["url"])
+    url = urlparse(str(source["url"]))
 
     require(
         url.scheme == "https"
