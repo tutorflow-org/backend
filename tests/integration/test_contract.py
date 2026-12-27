@@ -61,6 +61,7 @@ async def test_public_api_contract(case):
         "changePaymentDate",
         "listPaidLessons",
         "listOutstandingLessons",
+        "getFinanceReport",
         "getPracticeBank",
         "getLearning",
         "updateLearning",

@@ -9,7 +9,7 @@ from app.api.parameters import Offset, PageLimit
 from app.modules.accounts import TutorDep
 
 from .dependencies import PaymentDep, TimezoneDep
-from .schemas import LedgerView
+from .schemas import FinanceReport, LedgerView
 
 
 router = APIRouter(prefix="/finances", tags=["Финансы"])
@@ -47,3 +47,13 @@ async def list_outstanding_lessons(
     limit: PageLimit = 50,
 ) -> LedgerView:
     return LedgerView.model_validate(await service.list_outstanding(tutor.id, offset, limit))
+
+
+@router.get("/report", operation_id="getFinanceReport", responses=response_spec(401, 403, 409, 422))
+async def get_finance_report(
+    tutor: TutorDep,
+    service: PaymentDep,
+    timezone: TimezoneDep,
+    month: Annotated[str, Query(pattern=r"^[0-9]{4}-[0-9]{2}$")],
+) -> FinanceReport:
+    return FinanceReport.model_validate(await service.report(tutor.id, month, timezone))
