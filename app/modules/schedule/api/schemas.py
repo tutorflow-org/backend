@@ -79,7 +79,7 @@ class LessonInput(BaseModel):
             self.price,
             tuple(Slot(s.id, s.starts_at, s.ends_at) for s in self.confirmed_overlaps),
             self.weekly.command() if self.weekly else None,
-            self.topic.strip() if self.topic is not None else None,
+            self.topic.strip() or None,
         )
 
 

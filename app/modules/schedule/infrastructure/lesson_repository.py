@@ -114,7 +114,6 @@ class SqlLessons:
                 row.id,
                 utc(row.starts_at),
                 utc(row.ends_at),
-                topic=row.topic,
                 series_id=row.series_id,
                 conflict_student=row.name,
             )
@@ -174,6 +173,7 @@ class SqlLessons:
             row.is_exception,
             utc(archived_at) if archived_at else None,
             row.revision,
+            topic=row.topic,
             series_id=row.series_id,
         )
 
