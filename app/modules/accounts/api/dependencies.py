@@ -108,7 +108,7 @@ class CurrentAccount:
 
 
 async def current_account(
-    role: str,
+    role: str | None,
     service: ProfileDep,
     token: TokenDep,
     request: Request,
@@ -129,6 +129,7 @@ async def current_account(
     return CurrentAccount(result.id, result.timezone)
 
 
+AccountDep = Annotated[CurrentAccount, Depends(partial(current_account, None))]
 TutorDep = Annotated[CurrentAccount, Depends(partial(current_account, "tutor"))]
 StudentDep = Annotated[CurrentAccount, Depends(partial(current_account, "student"))]
 

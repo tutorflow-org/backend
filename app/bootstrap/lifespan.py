@@ -6,13 +6,14 @@ from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import AsyncExitStack, asynccontextmanager
 from datetime import UTC, datetime
 from pathlib import Path
+from uuid import UUID
 
 from fastapi import FastAPI
-from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from app.database import create_database
 from app.database.schema import check_storage
-from app.modules import accounts, finance, schedule, students
+from app.modules import accounts, finance, materials, notifications, schedule, students
 
 from .monitoring import ServiceMonitor
 from .settings import Settings, SmtpSettings
@@ -91,6 +92,29 @@ async def lifespan(
             raise RuntimeError("Для prod нужен отдельный STUDENT_DATA_KEY.")
 
         student_key = key.get_secret_value() if key else None
+        directory = materials.Directory(
+            students.student_directory,
+            students.active_connections,
+            schedule.lesson_access,
+            accounts.public_names,
+        )
+        material_service = materials.create_materials(
+            sessions, directory, settings.code_secret.get_secret_value(), now
+        )
+
+
+        async def open_calendar(
+            session: AsyncSession, tutor: UUID, student: UUID, instant: datetime
+        ) -> None:
+            await schedule.connect_calendar(session, tutor, student, instant)
+            await directory.activate(session, tutor, student, instant)
+
+
+        async def purge_uploads() -> None:
+            async with sessions.begin() as session:
+                await materials.purge_staged(session, now())
+
+
         student_service, connection_service = students.create_students(
             sessions,
             student_key,
@@ -99,10 +123,20 @@ async def lifespan(
             schedule.calendar_factory(finance.payment_dates),
             students.ConnectionAdapters(
                 accounts.public_names,
-                schedule.connect_calendar,
+                materials.close_deliveries,
+                open_calendar,
                 schedule.student_lessons,
                 schedule.next_student_lesson,
             ),
+        )
+        events = notifications.Sources(
+            schedule.lesson_access,
+            students.active_connections,
+            students.student_directory,
+            directory.deliveries(),
+        )
+        inbox = notifications.create_notifications(
+            sessions, events, settings.code_secret.get_secret_value(), now
         )
         lesson_service = schedule.create_schedule(
             sessions,
@@ -110,6 +144,7 @@ async def lifespan(
             finance.payment_dates,
             settings.code_secret.get_secret_value(),
             now,
+            events.lesson_event,
         )
 
         finance_service = finance.create_finance(
@@ -131,16 +166,22 @@ async def lifespan(
         app.state.connections = connection_service
         app.state.schedule = lesson_service
         app.state.finance = finance_service
+        app.state.materials = material_service
+        app.state.notifications = inbox
 
         try:
             async with asyncio.TaskGroup() as group:
                 retry = group.create_task(_periodic(delivery.resume_pending, 5))
                 cleanup = group.create_task(_periodic(monitor.cleanup, 60))
+                uploads = group.create_task(_periodic(purge_uploads, 3600))
+                reminders = group.create_task(_periodic(inbox.deliver_due, 30))
                 reporting = group.create_task(_periodic(monitor.sample, 60))
 
                 try:
                     yield
                 finally:
+                    uploads.cancel()
+                    reminders.cancel()
                     retry.cancel()
                     cleanup.cancel()
                     reporting.cancel()
@@ -148,6 +189,8 @@ async def lifespan(
             del app.state.connections
             del app.state.students
             del app.state.schedule
+            del app.state.notifications
+            del app.state.materials
             del app.state.finance
             del app.state.accounts
             del app.state.engine

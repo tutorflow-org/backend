@@ -12,6 +12,7 @@ from sqlalchemy import (
     String,
     UniqueConstraint,
     false,
+    func,
     select,
 )
 from sqlalchemy.orm import Mapped, mapped_column
@@ -34,6 +35,7 @@ class LessonRow(Timestamps, Base):
             name="ck_lessons_occurrence",
         ),
         Index("ix_lessons_calendar", "tutor_id", "starts_at", "id"),
+        Index("ix_lessons_reminders", "starts_at"),
         Index("ix_lessons_student", "tutor_id", "student_id", "starts_at"),
         CheckConstraint("starts_at < ends_at", name="ck_lessons_interval"),
         CheckConstraint("price BETWEEN 0 AND 999999", name="ck_lessons_price"),
@@ -53,6 +55,9 @@ class LessonRow(Timestamps, Base):
     student_excluded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     series_date: Mapped[date | None]
     is_exception: Mapped[bool] = mapped_column(default=False, server_default=false())
+    remind_from: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
     revision: Mapped[UUID | None]
 
 
@@ -93,3 +98,16 @@ lesson_facts = select(
     LessonRow.price,
     LessonRow.status,
 ).subquery("lesson_facts")
+
+
+lesson_access = select(
+    LessonRow.id,
+    LessonRow.tutor_id,
+    LessonRow.student_id,
+    LessonRow.starts_at,
+    LessonRow.ends_at,
+    LessonRow.hidden_at,
+    LessonRow.student_excluded_at,
+    LessonRow.remind_from,
+    LessonRow.status,
+).subquery("lesson_access")

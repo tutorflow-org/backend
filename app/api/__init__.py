@@ -2,7 +2,7 @@
 
 from fastapi import FastAPI
 
-from app.modules import accounts, finance, schedule, students
+from app.modules import accounts, finance, materials, notifications, schedule, students
 
 from .errors import install_error_handlers
 from .health import router as health_router
@@ -17,5 +17,7 @@ def install_api(app: FastAPI) -> None:
     students.install_error_handlers(app)
     schedule.install_error_handlers(app)
     finance.install_error_handlers(app)
+    materials.install_error_handlers(app)
+    notifications.install_error_handlers(app)
     app.include_router(api)
     app.include_router(health_router)

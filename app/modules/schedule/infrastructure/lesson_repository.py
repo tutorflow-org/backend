@@ -71,6 +71,20 @@ class SqlLessons:
     payments: Subquery
     remove_payment: Callable[[AsyncSession, UUID, UUID], Awaitable[None]]
 
+    notify_lesson: Callable[
+        [AsyncSession, UUID, str, datetime, tuple[int, ...] | None], Awaitable[None]
+    ]
+    now: Callable[[], datetime]
+
+    async def notify(self, lesson: LessonRecord, kind: str) -> None:
+        await self.notify_lesson(
+            self.session,
+            lesson.id,
+            kind,
+            self.now(),
+            lesson.series.days if lesson.series and kind in ("series", "rescheduled") else None,
+        )
+
     async def find_student_name(self, student_id: UUID) -> str | None:
         student = self.students.c
 
@@ -181,7 +195,10 @@ class SqlLessons:
         return self._record(*result) if result else None
 
     def add(self, lesson: LessonRecord) -> None:
-        self.session.add(lesson_row(self.tutor_id, lesson))
+        row = lesson_row(self.tutor_id, lesson)
+        row.remind_from = self.now()
+
+        self.session.add(row)
 
     async def following(self, series_id: UUID, start: date) -> list[LessonRecord]:
         query = (
@@ -230,6 +247,25 @@ class SqlLessons:
     async def update_lessons(self, lessons: list[LessonRecord]) -> None:
         if not lessons:
             return
+
+        prior = {
+            r.id: (utc(r.starts_at), r.status)
+            for r in await self.session.execute(
+                select(LessonRow.id, LessonRow.starts_at, LessonRow.status).where(
+                    LessonRow.tutor_id == self.tutor_id,
+                    LessonRow.id.in_([item.id for item in lessons]),
+                )
+            )
+        }
+        changed = [r.id for r in lessons if prior.get(r.id) != (r.starts_at, r.status)]
+
+        if changed:
+            await self.session.execute(
+                update(LessonRow)
+                .where(LessonRow.tutor_id == self.tutor_id, LessonRow.id.in_(changed))
+                .values(remind_from=self.now())
+                .execution_options(synchronize_session=False)
+            )
 
         await self.session.execute(
             update(LessonRow)

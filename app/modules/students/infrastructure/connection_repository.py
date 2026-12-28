@@ -34,6 +34,7 @@ class PublicLesson(Protocol):
 @dataclass(frozen=True, slots=True)
 class ConnectionAdapters:
     names: Callable[[AsyncSession, set[UUID]], Awaitable[dict[UUID, str]]]
+    close_access: Callable[[AsyncSession, UUID, datetime], Awaitable[None]]
     open_calendar: Callable[[AsyncSession, UUID, UUID, datetime], Awaitable[None]]
     lessons: Callable[
         [AsyncSession, UUID, UUID, datetime, datetime, datetime, datetime, datetime | None],
@@ -153,6 +154,8 @@ class SqlConnections:
             .where(ConnectionRow.id == invitation_id)
             .values(revoked_at=now, encrypted_token=None, token_hash=None)
         )
+
+        await self.adapters.close_access(self.session, invitation_id, now)
 
     def issue(self, invitation: Invitation) -> None:
         if invitation.token is None:

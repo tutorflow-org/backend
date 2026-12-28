@@ -76,3 +76,16 @@ class ConnectionRow(Timestamps, Base):
     account_id: Mapped[UUID | None] = mapped_column(ForeignKey("accounts.id", ondelete="CASCADE"))
     connected_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+active_connections = (
+    select(
+        ConnectionRow.id,
+        ConnectionRow.tutor_id,
+        ConnectionRow.student_id,
+        ConnectionRow.account_id,
+        ConnectionRow.connected_at,
+    )
+    .where(ConnectionRow.revoked_at.is_(None), ConnectionRow.account_id.is_not(None))
+    .subquery("active_connections")
+)

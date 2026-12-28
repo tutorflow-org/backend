@@ -12,6 +12,8 @@ MODULES = {
     "students": {"cryptography"},
     "schedule": set(),
     "finance": set(),
+    "notifications": set(),
+    "materials": {"PIL", "pypdf"},
 }
 
 

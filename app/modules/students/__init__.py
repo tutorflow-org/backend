@@ -3,7 +3,7 @@
 lazy from .api import install_error_handlers, router
 lazy from .factory import create_students
 lazy from .infrastructure import ConnectionAdapters, validate_invitation
-lazy from .infrastructure.models import student_directory
+lazy from .infrastructure.models import active_connections, student_directory
 
 
 __all__ = [
@@ -13,4 +13,5 @@ __all__ = [
     "router",
     "create_students",
     "student_directory",
+    "active_connections",
 ]

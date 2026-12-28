@@ -156,7 +156,7 @@ class StudentCalendar:
         await self.session.execute(
             update(LessonRow)
             .where(self._lessons(student_id, archived_at, now))
-            .values(hidden_at=hidden_at)
+            .values(hidden_at=hidden_at, remind_from=now)
         )
         await self.session.execute(
             update(SeriesRow)

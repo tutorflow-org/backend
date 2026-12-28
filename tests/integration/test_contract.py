@@ -8,7 +8,7 @@ from openapi_spec_validator import validate
 from sqlalchemy import select
 
 from app.modules.finance import payment_dates
-from app.modules.schedule import lesson_facts
+from app.modules.schedule import lesson_access, lesson_facts
 from app.modules.students import student_directory
 
 
@@ -61,6 +61,20 @@ async def test_public_api_contract(case):
         "changePaymentDate",
         "listPaidLessons",
         "listOutstandingLessons",
+        "listNotifications",
+        "readNotification",
+        "readAllNotifications",
+        "getReminderSettings",
+        "updateReminderSettings",
+        "uploadMaterial",
+        "addMaterialLink",
+        "sendMaterials",
+        "updateLibrary",
+        "removeMaterial",
+        "getMaterialContent",
+        "getReceivedContent",
+        "listMaterials",
+        "listReceivedMaterials",
     }
     assert spec["paths"]["/api/me/profile"]["patch"]["security"] == [{"SessionCookie": []}]
     assert all(path.startswith("/api/") for path in spec["paths"])
@@ -182,6 +196,12 @@ async def test_shared_projections_preserve_owner_types_and_public_fields(case):
             "price": 1200,
             "status": "planned",
         }
+
+        public = await projection(lesson_access)
+
+        assert public["id"] == lesson and public["student_excluded_at"] is None
+        assert public["remind_from"] == case.clock.now()
+        assert "price" not in public
 
         payment = await projection(payment_dates)
 
