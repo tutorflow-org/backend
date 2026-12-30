@@ -84,13 +84,13 @@ def visible_grades(grades: Data) -> Data:
 
 
 def learning_positions(
-    maxima: tuple[float, ...], answered: set[str], points: dict[str, float | None]
+    maxima: tuple[tuple[int, float], ...], answered: set[str], points: dict[str, float | None]
 ) -> tuple[tuple[int, ...], tuple[int, ...]]:
     review: list[int] = []
     skipped: list[int] = []
 
-    for position, maximum in enumerate(maxima, 1):
-        key = str(position)
+    for index, (position, maximum) in enumerate(maxima, 1):
+        key = str(index)
         value = points.get(key)
 
         if key not in answered:

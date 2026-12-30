@@ -7,7 +7,7 @@ from sqlalchemy import update
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.modules.exams.infrastructure.models import SourceRow
-from tests.integration.test_assessments import assign, connect, view
+from tests.integration.test_assessments import assign, connect, put, start, view
 from tests.integration.test_connections import participant
 
 
@@ -61,3 +61,66 @@ async def test_catalog_assembles_only_complete_verified_exam(case):
         student = await connect(case, learner)
 
         assert (await assign(case, doc, [student])).status_code == 404
+
+
+@pytest.mark.br(id="BR-032")
+@pytest.mark.br(id="BR-031")
+async def test_training_progress_uses_exam_numbers_after_grading(case):
+    await case.register()
+
+    path = "/api/exams/ru-2027"
+    ids = [uuid4(), uuid4()]
+
+    async with async_sessionmaker(case.engine).begin() as session:
+        for item, number in zip(ids, (8, 22), strict=True):
+            session.add(
+                SourceRow(
+                    id=item,
+                    code=f"B{number:05X}",
+                    revision=str(item),
+                    position=number,
+                    content=f"Пример условия {number}",
+                    passage=None,
+                    source="https://ege.fipi.ru/bank/",
+                    checked_on=case.clock.now().date(),
+                    basis="Синтетический пример",
+                    active=True,
+                )
+            )
+
+    result = await case.command(
+        path + "/assemble", {"questions": list(map(str, ids)), "full": False}
+    )
+
+    assert result.status_code == 201, result.text
+
+    doc = await view(case, "/api/assessments/" + result.json()["id"])
+
+    async with participant(case) as learner:
+        student = await connect(case, learner)
+        issue, attempt = await start(case, learner, doc, student)
+
+        assert (
+            await put(learner, attempt + "/answers/1", {"answer": {"text": "Решение"}})
+        ).status_code == 200
+        assert (
+            await learner.command(attempt + "/submit", {"allow_empty": True})
+        ).status_code == 200
+
+        [sent] = (await view(learner, issue))["attempts"]
+        grade = await case.command(
+            attempt.replace("/student", "") + "/grade",
+            {"position": 1, "points": 1, "revision": sent["revision"]},
+        )
+
+        assert grade.status_code == 200, grade.text
+
+        progress = await view(
+            case, f"/api/students/{student['student_id']}/progress?start=2026-12-01&end=2026-12-31"
+        )
+
+        [outcome] = progress["results"]
+
+        assert outcome["review_positions"] == [8]
+        assert outcome["skipped_positions"] == [22]
+        assert any("№ 8" in line for line in progress["next_steps"])

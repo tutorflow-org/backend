@@ -11,7 +11,7 @@ from .models import AttemptRow, IssueRow, VersionRow
 
 async def results(
     session: AsyncSession, attempts: list[UUID]
-) -> AsyncIterator[tuple[UUID, tuple[float, ...], set[str], dict[str, float | None]]]:
+) -> AsyncIterator[tuple[UUID, tuple[tuple[int, float], ...], set[str], dict[str, float | None]]]:
     if not attempts:
         return
 
@@ -20,15 +20,21 @@ async def results(
         .join(AttemptRow, AttemptRow.issue_id == IssueRow.id)
         .where(AttemptRow.id.in_(attempts))
     )
-    maxima: dict[UUID, tuple[float, ...]] = {}
+    maxima: dict[UUID, tuple[tuple[int, float], ...]] = {}
     cards = await session.stream(
-        select(VersionRow.id, VersionRow.cards)
+        select(VersionRow.id, VersionRow.exam_revision, VersionRow.cards)
         .where(VersionRow.id.in_(versions))
         .execution_options(yield_per=1)
     )
 
     async for version in cards:
-        maxima[version.id] = tuple(float(card["max_points"]) for card in version.cards)
+        maxima[version.id] = tuple(
+            (
+                int(card["origin"]["position"]) if version.exam_revision else index,
+                float(card["max_points"]),
+            )
+            for index, card in enumerate(version.cards, 1)
+        )
 
     rows = await session.stream(
         select(AttemptRow.id, AttemptRow.answers, AttemptRow.grades, IssueRow.version_id)
