@@ -67,6 +67,7 @@ async def test_public_api_contract(case):
         "getReminderSettings",
         "updateReminderSettings",
         "uploadMaterial",
+        "uploadAnswerFile",
         "addMaterialLink",
         "sendMaterials",
         "updateLibrary",

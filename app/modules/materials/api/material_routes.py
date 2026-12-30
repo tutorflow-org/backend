@@ -11,7 +11,7 @@ from app.api.parameters import CommandKey, Offset, PageLimit
 from app.modules.accounts import StudentDep, TutorDep
 
 from ..application import FileData, MaterialFilter
-from .dependencies import FileBody, MaterialDep
+from .dependencies import AnswerBody, FileBody, MaterialDep
 from .schemas import (
     LibraryChange,
     MaterialDelivery,
@@ -36,6 +36,18 @@ async def upload_material(
     tutor: TutorDep, key: CommandKey, service: MaterialDep, file: FileBody
 ) -> MaterialReference:
     return MaterialReference(id=await service.upload(tutor.id, key, *file))
+
+
+@router.post(
+    "/student/materials/uploads",
+    operation_id="uploadAnswerFile",
+    status_code=201,
+    openapi_extra={"requestBody": {"required": True, "content": BINARY}},
+)
+async def upload_answer_file(
+    student: StudentDep, key: CommandKey, service: MaterialDep, file: AnswerBody
+) -> MaterialReference:
+    return MaterialReference(id=await service.upload(student.id, key, *file, answer=True))
 
 
 @router.post("/materials/links", operation_id="addMaterialLink", status_code=201)

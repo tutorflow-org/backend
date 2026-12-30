@@ -20,6 +20,7 @@ class Directory:
     connections: Subquery
     lessons: Subquery
     names: Callable[[AsyncSession, set[UUID]], Awaitable[dict[UUID, str]]]
+    protected: tuple[Subquery, ...] = ()
 
     def deliveries(self):
         connections = self.connections.c
@@ -237,6 +238,15 @@ class SqlMaterials:
                 row.title = title
 
         return True
+
+    async def in_use(self, item: UUID) -> bool:
+        for uses in self.directory.protected:
+            if await self.session.scalar(
+                select(uses.c.material_id).where(uses.c.material_id == item).limit(1)
+            ):
+                return True
+
+        return False
 
     async def active_uses(self, item: UUID, student: UUID | None) -> set[UUID] | None:
         if not await self.session.scalar(

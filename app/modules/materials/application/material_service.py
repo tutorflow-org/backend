@@ -29,9 +29,9 @@ def _translate_errors() -> Generator[None]:
         raise MaterialError(str(error)) from error
 
 
-def check_size(size: int) -> None:
+def check_size(size: int, *, answer: bool = False) -> None:
     with _translate_errors():
-        validate_size(size)
+        validate_size(size, answer=answer)
 
 
 @dataclass(frozen=True, slots=True)
@@ -56,19 +56,27 @@ class MaterialService:
     identify: Callable[[bytes], str | None]
     upload_slots: asyncio.BoundedSemaphore
 
-    async def upload(self, owner: UUID, key: UUID, name: str, data: bytes) -> UUID:
-        check_size(len(data))
+    async def upload(
+        self, owner: UUID, key: UUID, name: str, data: bytes, *, answer: bool = False
+    ) -> UUID:
+        check_size(len(data), answer=answer)
 
         with _translate_errors():
-            kind = check_file(name, await asyncio.to_thread(self.identify, data))
+            kind = check_file(name, await asyncio.to_thread(self.identify, data), answer=answer)
 
-        return await self._stage(owner, key, FileData(name, kind, data))
+        return await self._stage(
+            owner,
+            key,
+            FileData(name, kind, data),
+            "uploadAnswerFile" if answer else "uploadMaterial",
+        )
 
     async def add_link(self, owner: UUID, key: UUID, url: str, title: str | None) -> UUID:
-        return await self._stage(owner, key, FileData(title or url, "link", url.encode()))
+        return await self._stage(
+            owner, key, FileData(title or url, "link", url.encode()), "addMaterialLink"
+        )
 
-    async def _stage(self, owner: UUID, key: UUID, file: FileData) -> UUID:
-        action = "addMaterialLink" if file.kind == "link" else "uploadMaterial"
+    async def _stage(self, owner: UUID, key: UUID, file: FileData, action: str) -> UUID:
         digest = (await asyncio.to_thread(hashlib.sha256, file.data)).hexdigest()
 
         async with self.transaction(owner) as tx:
@@ -145,6 +153,9 @@ class MaterialService:
 
             with _translate_errors():
                 check_removal(command.scope, command.student_id, selected, current)
+
+            if command.scope == "everywhere" and await tx.repository.in_use(item):
+                raise MaterialError("attachment_required")
 
             await tx.repository.remove(item, selected, command.scope == "everywhere", self.now())
             await tx.commit(item)

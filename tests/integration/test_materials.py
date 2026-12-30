@@ -358,3 +358,34 @@ async def test_interrupted_send_rolls_back_and_concurrent_retries_publish_once(c
         rows = await received(pupil)
 
         assert len(rows) == 2 and all(len(r["uses"]) == 1 for r in rows)
+
+
+@pytest.mark.br(id="BR-028")
+async def test_answer_upload_is_private_and_limited_separately(case):
+    await case.register()
+
+    invite = await issue(case, await case.add_student())
+    url = "/api/student/materials/uploads"
+    image = BytesIO()
+
+    Image.new("RGB", (4, 4)).save(image, "JPEG")
+
+    async with participant(case) as pupil:
+        await register_student(pupil, invite["token"])
+        await accept(pupil, invite)
+
+        headers = {"X-Filename": "answer.jpg", "Idempotency-Key": str(uuid4())}
+
+        assert (
+            await case.client.post(url, headers=headers, content=image.getvalue())
+        ).status_code == 403
+
+        refused = await pupil.client.post(url, headers=headers, content=b"x" * 5_000_001)
+
+        assert refused.status_code == 422 and refused.json()["code"] == "answer_too_large"
+
+        uploaded = await pupil.client.post(url, headers=headers, content=image.getvalue())
+
+        assert uploaded.status_code == 201
+        assert (await case.client.get("/api/materials")).json() == []
+        assert await received(pupil) == []

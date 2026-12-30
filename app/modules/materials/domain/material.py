@@ -5,6 +5,7 @@ from uuid import UUID
 
 
 MAX_SIZE = 25_000_000
+MAX_ANSWER_SIZE = 5_000_000
 MAX_FILES = 5
 FILE_TYPES = {
     ".png": "image/png",
@@ -18,19 +19,22 @@ class InvalidMaterialError(Exception):
     pass
 
 
-def check_size(size: int) -> None:
+def check_size(size: int, *, answer: bool = False) -> None:
+    if answer and size > MAX_ANSWER_SIZE:
+        raise InvalidMaterialError("answer_too_large")
+
     if size > MAX_SIZE:
         raise InvalidMaterialError("material_too_large")
 
 
-def check_file(name: str, kind: str | None) -> str:
+def check_file(name: str, kind: str | None, *, answer: bool = False) -> str:
     if not name or len(name) > 240 or any(c in name for c in "/\\") or not name.isprintable():
         raise InvalidMaterialError("material_filename")
 
     extension = "." + name.rpartition(".")[2].lower()
 
     if not kind or FILE_TYPES.get(extension) != kind:
-        raise InvalidMaterialError("material_format")
+        raise InvalidMaterialError("answer_format" if answer else "material_format")
 
     return kind
 
