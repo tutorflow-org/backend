@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import delete, select, update
+from sqlalchemy import Subquery, delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import utc
@@ -20,6 +20,7 @@ class SqlStudents:
     tutor_id: UUID
     private: PrivateFields
     calendar: StudentCalendar
+    work_history: tuple[Subquery, ...] = ()
 
     def add(self, card: StudentCard) -> None:
         self.session.add(
@@ -52,6 +53,7 @@ class SqlStudents:
             self.private.decrypt(row.contacts, self.tutor_id, row.id, "contacts"),
             self.private.decrypt(row.notes, self.tutor_id, row.id, "notes"),
             utc(row.archived_at) if row.archived_at else None,
+            utc(row.restored_at) if row.restored_at else None,
         )
 
     async def update(self, card: StudentCard, fields: set[str]) -> None:
@@ -71,8 +73,28 @@ class SqlStudents:
             ConnectionRow.student_id == student_id, ConnectionRow.tutor_id == self.tutor_id
         )
         current = rows.where(ConnectionRow.revoked_at.is_(None)).scalar_subquery()
-        history = rows.where(ConnectionRow.connected_at.is_not(None)).exists()
+        history = (
+            select(StudentRow.id)
+            .where(
+                StudentRow.id == student_id,
+                StudentRow.tutor_id == self.tutor_id,
+                StudentRow.connection_count > 0,
+            )
+            .exists()
+        )
         active_id, has_history = (await self.session.execute(select(current, history))).one()
+
+        for records in self.work_history:
+            if has_history:
+                break
+
+            has_history = bool(
+                await self.session.scalar(
+                    select(records.c.id)
+                    .where(records.c.student_id == student_id, records.c.tutor_id == self.tutor_id)
+                    .limit(1)
+                )
+            )
 
         return active_id, has_history
 

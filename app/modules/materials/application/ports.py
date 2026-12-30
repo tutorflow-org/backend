@@ -33,6 +33,7 @@ class Usage:
     sent_at: datetime | None
     closed: bool
     title: str
+    homework_id: UUID | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -58,7 +59,9 @@ class MaterialFilter:
 
 
 class Repository(Protocol):
-    def stage(self, item: UUID, file: FileData, now: datetime) -> None: ...
+    async def usage(self) -> int: ...
+
+    async def stage(self, item: UUID, file: FileData, now: datetime) -> None: ...
 
     async def destination(self, student: UUID, lesson: UUID | None) -> Destination | None: ...
 

@@ -19,6 +19,9 @@ class NoticeView(BaseModel):
     count: int | None
     days: list[int] | None
     read: bool
+    homework_id: UUID | None
+    assessment_id: UUID | None
+    due_at: datetime | None
 
 
 class InboxView(BaseModel):

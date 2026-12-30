@@ -8,12 +8,17 @@ import grimp
 
 
 MODULES = {
-    "accounts": {"argon2", "zxcvbn"},
+    "exams": {"bs4", "httpx"},
+    "progress": {"reportlab"},
+    "assessments": set(),
+    "homework": set(),
+    "support": set(),
+    "accounts": {"argon2", "zxcvbn", "PIL"},
     "students": {"cryptography"},
     "schedule": set(),
     "finance": set(),
     "notifications": set(),
-    "materials": {"PIL", "pypdf"},
+    "materials": {"PIL", "pypdf", "boto3", "botocore", "mypy_boto3_s3"},
 }
 
 

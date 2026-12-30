@@ -326,3 +326,13 @@ class SecurityService:
                 SecurityMailRecord(request.id, "email", target, None, sent_at=request.sent_at)
             )
             await tx.commit()
+
+    @use_case
+    async def close_account(self, owner: Owner, current: str) -> None:
+        verified = await self._verify_password(owner, current)
+
+        async with self.transaction() as tx:
+            email = await self._lock_owner(tx, owner, verified=verified)
+
+            await tx.accounts.close(owner.id, email, self.now())
+            await tx.commit()

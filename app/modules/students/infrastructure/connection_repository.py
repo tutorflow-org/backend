@@ -149,13 +149,12 @@ class SqlConnections:
         return await self.session.scalar(query) is not None
 
     async def revoke(self, invitation_id: UUID, now: datetime) -> None:
+        await self.adapters.close_access(self.session, invitation_id, now)
         await self.session.execute(
             update(ConnectionRow)
             .where(ConnectionRow.id == invitation_id)
             .values(revoked_at=now, encrypted_token=None, token_hash=None)
         )
-
-        await self.adapters.close_access(self.session, invitation_id, now)
 
     def issue(self, invitation: Invitation) -> None:
         if invitation.token is None:
@@ -179,6 +178,13 @@ class SqlConnections:
             update(ConnectionRow)
             .where(ConnectionRow.id == invitation.id)
             .values(account_id=account_id, connected_at=now, encrypted_token=None)
+        )
+        await self.session.execute(
+            update(StudentRow)
+            .where(
+                StudentRow.id == invitation.student_id, StudentRow.tutor_id == invitation.tutor_id
+            )
+            .values(connection_count=StudentRow.connection_count + 1)
         )
         await self.adapters.open_calendar(
             self.session, invitation.tutor_id, invitation.student_id, now

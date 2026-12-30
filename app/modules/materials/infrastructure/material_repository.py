@@ -5,13 +5,30 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from uuid import UUID, uuid7
 
-from sqlalchemy import ColumnElement, Subquery, and_, case, delete, func, or_, select, update
+from sqlalchemy import (
+    ColumnElement,
+    DateTime,
+    Subquery,
+    Uuid,
+    and_,
+    case,
+    cast,
+    delete,
+    func,
+    null,
+    or_,
+    select,
+    union_all,
+    update,
+)
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import utc
 
 from ..application.ports import Destination, FileData, Material, MaterialFilter, Usage
-from .models import MaterialRow, TransferRow
+from .attachments import storage_usage
+from .models import MaterialRow, ObjectRow, TransferRow
+from .objects import read_bytes
 
 
 @dataclass(frozen=True, slots=True)
@@ -21,6 +38,7 @@ class Directory:
     lessons: Subquery
     names: Callable[[AsyncSession, set[UUID]], Awaitable[dict[UUID, str]]]
     protected: tuple[Subquery, ...] = ()
+    homework: Subquery | None = None
 
     def deliveries(self):
         connections = self.connections.c
@@ -113,7 +131,10 @@ class SqlMaterials:
     owner: UUID
     directory: Directory
 
-    def stage(self, item: UUID, file: FileData, now: datetime) -> None:
+    async def usage(self) -> int:
+        return await storage_usage(self.session, self.owner)
+
+    async def stage(self, item: UUID, file: FileData, now: datetime) -> None:
         self.session.add(
             MaterialRow(
                 id=item,
@@ -127,6 +148,10 @@ class SqlMaterials:
                 expires_at=now + timedelta(days=1),
             )
         )
+
+        if file.kind != "link" and self.session.info.get("bucket") is not None:
+            await self.session.flush()
+            self.session.add(ObjectRow(id=item, material_id=item))
 
     async def destination(self, student: UUID, lesson: UUID | None) -> Destination | None:
         students = self.directory.students.c
@@ -240,10 +265,13 @@ class SqlMaterials:
         return True
 
     async def in_use(self, item: UUID) -> bool:
+        active = select(self.directory.connections.c.id)
+
         for uses in self.directory.protected:
-            if await self.session.scalar(
-                select(uses.c.material_id).where(uses.c.material_id == item).limit(1)
-            ):
+            current = or_(uses.c.pending, uses.c.connection_id.in_(active))
+            referenced = select(uses.c.material_id).where(uses.c.material_id == item, current)
+
+            if await self.session.scalar(referenced.limit(1)):
                 return True
 
         return False
@@ -299,6 +327,72 @@ class SqlMaterials:
                 .values(title="Материал удалён")
             )
 
+    def _sources(self, received: bool) -> Subquery:
+        shared = select(
+            TransferRow.id,
+            TransferRow.batch_id,
+            TransferRow.student_id,
+            TransferRow.material_id,
+            TransferRow.lesson_id,
+            TransferRow.sent_at,
+            TransferRow.closed_at,
+            TransferRow.title,
+            cast(null(), Uuid).label("homework_id"),
+        )
+
+        if received:
+            deliveries = self.directory.deliveries().c
+            shared = shared.where(
+                TransferRow.id.in_(select(deliveries.id).where(deliveries.account_id == self.owner))
+            )
+        else:
+            shared = shared.where(TransferRow.tutor_id == self.owner)
+
+        assignments = self.directory.homework
+
+        if assignments is None:
+            return shared.subquery()
+
+        work = assignments.c
+        c = self.directory.connections.c
+        moment = case(
+            (work.connection_id.is_(None), None),
+            (work.linked_at < c.connected_at, c.connected_at),
+            else_=work.linked_at,
+        )
+        attached = (
+            select(
+                work.id,
+                work.issue_id,
+                work.student_id,
+                work.material_id,
+                cast(null(), Uuid),
+                moment,
+                cast(null(), DateTime(timezone=True)),
+                MaterialRow.filename,
+                work.issue_id,
+            )
+            .select_from(assignments)
+            .join(
+                MaterialRow,
+                and_(work.material_id == MaterialRow.id, work.tutor_id == MaterialRow.tutor_id),
+            )
+            .outerjoin(
+                self.directory.connections,
+                and_(
+                    work.connection_id == c.id,
+                    work.tutor_id == c.tutor_id,
+                    work.student_id == c.student_id,
+                ),
+            )
+            .where(
+                MaterialRow.deleted_at.is_(None),
+                c.account_id == self.owner if received else work.tutor_id == self.owner,
+            )
+        )
+
+        return union_all(shared, attached).subquery()
+
     async def list_materials(
         self, received: bool, offset: int, limit: int, criteria: MaterialFilter
     ) -> list[Material]:
@@ -306,31 +400,25 @@ class SqlMaterials:
         lessons = self.directory.lessons.c
         filters: list[ColumnElement[bool]] = []
 
-        if received:
-            deliveries = self.directory.deliveries().c
-
-            filters.append(
-                TransferRow.id.in_(select(deliveries.id).where(deliveries.account_id == self.owner))
-            )
-        else:
-            filters.append(TransferRow.tutor_id == self.owner)
+        sources = self._sources(received)
+        entries = sources.c
 
         if criteria.lesson_id:
-            filters.append(TransferRow.lesson_id == criteria.lesson_id)
+            filters.append(entries.lesson_id == criteria.lesson_id)
 
         if criteria.student_id:
-            filters.append(TransferRow.student_id == criteria.student_id)
+            filters.append(entries.student_id == criteria.student_id)
 
         if criteria.batch_id:
-            filters.append(TransferRow.batch_id == criteria.batch_id)
+            filters.append(entries.batch_id == criteria.batch_id)
 
         if criteria.scope == "sent":
-            filters.append(TransferRow.sent_at.is_not(None))
+            filters.append(entries.sent_at.is_not(None))
 
         usage = (
-            select(TransferRow.material_id, func.max(TransferRow.sent_at).label("last_sent"))
+            select(entries.material_id, func.max(entries.sent_at).label("last_sent"))
             .where(*filters)
-            .group_by(TransferRow.material_id)
+            .group_by(entries.material_id)
             .subquery()
         )
         query = (
@@ -356,12 +444,12 @@ class SqlMaterials:
 
             if criteria.scope == "sent":
                 matches = (
-                    select(TransferRow.material_id)
-                    .join(self.directory.students, TransferRow.student_id == students.id)
+                    select(entries.material_id)
+                    .join(self.directory.students, entries.student_id == students.id)
                     .where(
                         *filters,
                         or_(
-                            TransferRow.title.icontains(term, autoescape=True),
+                            entries.title.icontains(term, autoescape=True),
                             students.name.icontains(term, autoescape=True),
                         ),
                     )
@@ -387,27 +475,28 @@ class SqlMaterials:
             await self.directory.names(self.session, {m.tutor_id for m in rows}) if received else {}
         )
         grouped: dict[UUID, list[Usage]] = {m.id: [] for m in rows}
-        sources = (
-            select(TransferRow, students.name, lessons.starts_at)
-            .select_from(TransferRow)
-            .join(self.directory.students, TransferRow.student_id == students.id)
-            .outerjoin(self.directory.lessons, TransferRow.lesson_id == lessons.id)
-            .where(*filters, TransferRow.material_id.in_(grouped.keys()))
-            .order_by(TransferRow.sent_at.desc().nulls_last(), TransferRow.id.desc())
+        selected = (
+            select(sources, students.name.label("student_name"), lessons.starts_at)
+            .select_from(sources)
+            .join(self.directory.students, entries.student_id == students.id)
+            .outerjoin(self.directory.lessons, entries.lesson_id == lessons.id)
+            .where(*filters, entries.material_id.in_(grouped.keys()))
+            .order_by(entries.sent_at.desc().nulls_last(), entries.id.desc())
         )
 
-        for transfer, name, start in await self.session.execute(sources):
+        for transfer in await self.session.execute(selected):
             grouped[transfer.material_id].append(
                 Usage(
                     transfer.id,
                     transfer.batch_id,
                     None if received else transfer.student_id,
-                    None if received else name,
+                    None if received else transfer.student_name,
                     transfer.lesson_id,
-                    utc(start) if start else None,
+                    utc(transfer.starts_at) if transfer.starts_at else None,
                     utc(transfer.sent_at) if transfer.sent_at else None,
                     transfer.closed_at is not None,
                     transfer.title,
+                    transfer.homework_id,
                 )
             )
 
@@ -436,21 +525,17 @@ class SqlMaterials:
         if usage is None:
             query = query.where(MaterialRow.tutor_id == self.owner)
         else:
-            deliveries = self.directory.deliveries().c
+            transfers = self._sources(True).c
             query = query.where(
-                MaterialRow.id.in_(
-                    select(deliveries.material_id).where(
-                        deliveries.id == usage, deliveries.account_id == self.owner
-                    )
-                )
+                MaterialRow.id.in_(select(transfers.material_id).where(transfers.id == usage))
             )
 
         row = (await self.session.execute(query)).one_or_none()
 
-        if not row or row.data is None:
+        if not row:
             return None
 
-        return FileData(row.filename, row.kind, row.data)
+        return FileData(row.filename, row.kind, await read_bytes(self.session, item, row.data))
 
 
 async def purge_staged(session: AsyncSession, now: datetime) -> None:

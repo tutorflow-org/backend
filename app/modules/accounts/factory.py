@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from functools import partial
 from pathlib import Path
+from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -25,6 +26,7 @@ from .infrastructure import (
     Argon2Passwords,
     HmacRegistrationCodes,
     PasswordBlocklist,
+    PhotoWorker,
     open_transaction,
 )
 
@@ -48,12 +50,19 @@ async def create_accounts(
     blocklist_sha256: str | None = None,
     mailbox: Mailbox,
     now: Callable[[], datetime],
+    on_close: Callable[[AsyncSession, UUID, datetime], Awaitable[None]] | None = None,
     validate_invitation: Callable[[AsyncSession, str, datetime], Awaitable[bool]] | None = None,
 ) -> Accounts:
-    transaction = partial(open_transaction, sessions, validate_invitation=validate_invitation)
+    transaction = partial(
+        open_transaction, sessions, validate_invitation=validate_invitation, on_close=on_close
+    )
     passwords = Argon2Passwords(password_workers)
 
     resources.push_async_callback(passwords.aclose)
+
+    photos = PhotoWorker()
+
+    resources.push_async_callback(photos.aclose)
 
     codes = HmacRegistrationCodes(code_secret)
     dummy_hash = await passwords.hash(secrets.token_urlsafe(32))
@@ -68,6 +77,6 @@ async def create_accounts(
         ),
         maintenance=MaintenanceService(transaction, now),
         access=AccessService(transaction, passwords, dummy_hash, now),
-        profile=ProfileService(transaction, now),
+        profile=ProfileService(transaction, now, photos),
         security=SecurityService(transaction, passwords, security_mail, now, blocked.contains),
     )

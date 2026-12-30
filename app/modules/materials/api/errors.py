@@ -17,6 +17,7 @@ FAILURES: dict[str, ErrorDetails] = {
     "attachment_required": (409, "Файл используется в выданной работе.", None),
     "answer_too_large": (422, "Файл ответа больше 5 МБ. Выберите другой PDF, JPEG или PNG.", None),
     "answer_format": (422, "Выберите исправный PDF, JPEG или PNG до 5 МБ.", None),
+    "quota_exceeded": (409, "Превышена квота файлов аккаунта.", None),
     "material_too_large": (422, "Файл больше 25 МБ. Выберите другой PDF, JPEG или PNG.", None),
     "material_filename": (422, "Проверьте имя файла.", None),
     "material_format": (422, "Выберите исправный PDF, JPEG или PNG до 25 МБ.", None),

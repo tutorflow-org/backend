@@ -62,7 +62,12 @@ class AccessService:
 
             attempts.check(now)
 
-            if valid and credentials and credentials == await tx.accounts.find_credentials(email):
+            if (
+                valid
+                and credentials
+                and not credentials.blocked
+                and credentials == await tx.accounts.find_credentials(email)
+            ):
                 session = create_session(
                     tx.sessions, credentials.account_id, now, remember=data.remember
                 )

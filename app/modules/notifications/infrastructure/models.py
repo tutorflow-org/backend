@@ -44,3 +44,21 @@ class PreferencesRow(Timestamps, Base):
     day_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     hour_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     assignment_day: Mapped[bool]
+    assignment_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class WorkNoticeRow(Base):
+    __tablename__ = "work_notices"
+    __table_args__ = (
+        Index("ix_work_notices_account", "account_id", "occurred_at"),
+        Index("ix_work_notices_activity", "work_id", "kind", "occurred_at"),
+    )
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    account_id: Mapped[UUID] = mapped_column(ForeignKey("accounts.id", ondelete="CASCADE"))
+    connection_id: Mapped[UUID] = mapped_column(
+        ForeignKey("student_connections.id", ondelete="CASCADE")
+    )
+    work_id: Mapped[UUID]
+    kind: Mapped[str] = mapped_column(String(32))
+    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

@@ -18,6 +18,8 @@ def create_materials(
     directory: Directory,
     secret: str,
     now: Callable[[], datetime],
+    tutor_quota: int,
+    student_quota: int,
 ) -> MaterialService:
     return MaterialService(
         transactions(
@@ -29,4 +31,6 @@ def create_materials(
         now,
         identify,
         asyncio.BoundedSemaphore(2),
+        tutor_quota,
+        student_quota,
     )

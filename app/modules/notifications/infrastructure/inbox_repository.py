@@ -9,6 +9,7 @@ from sqlalchemy import (
     JSON,
     DateTime,
     Subquery,
+    Uuid,
     and_,
     case,
     cast,
@@ -24,9 +25,10 @@ from sqlalchemy.orm import aliased
 
 from app.database import utc
 
-from ..application.ports import Due, Inbox, Notice, Preferences, Reminder
+from ..application.ports import Deadline, Due, Inbox, Notice, Preferences, Reminder
 from .models import EventRow as Event
-from .models import PreferencesRow, ReadRow
+from .models import PreferencesRow, ReadRow, WorkNoticeRow
+from .work_sources import WorkSources
 
 
 @dataclass(frozen=True, slots=True)
@@ -35,6 +37,8 @@ class Sources:
     connections: Subquery
     students: Subquery
     deliveries: Subquery
+    work: WorkSources
+    closed_links: Subquery | None = None
 
     async def lesson_event(
         self,
@@ -121,6 +125,9 @@ class SqlInbox:
                 literal(None).label("amount"),
                 Event.days.label("days"),
                 case((reminder, active), else_=True).label("active"),
+                cast(null(), Uuid).label("homework_id"),
+                cast(null(), Uuid).label("assessment_id"),
+                cast(null(), DateTime(timezone=True)).label("due_at"),
             )
             .select_from(Event)
             .join(self.sources.lessons, Event.lesson_id == lessons.id)
@@ -151,6 +158,9 @@ class SqlInbox:
                 func.count(deliveries.id),
                 cast(null(), JSON),
                 literal(True),
+                cast(null(), Uuid),
+                cast(null(), Uuid),
+                cast(null(), DateTime(timezone=True)),
             )
             .select_from(self.sources.deliveries)
             .outerjoin(self.sources.lessons, lessons.id == deliveries.lesson_id)
@@ -159,7 +169,35 @@ class SqlInbox:
                 deliveries.batch_id, deliveries.sent_at, deliveries.lesson_id, lessons.starts_at
             )
         )
-        available = union_all(events, batches).subquery()
+        work = self.sources.work.visible(
+            self.owner, self.sources.connections, self.sources.students, now
+        )
+
+        if self.sources.closed_links is None:
+            available = union_all(events, batches, work).subquery()
+        else:
+            closed = self.sources.closed_links.c
+            empty = cast(null(), DateTime(timezone=True))
+            closure = (
+                select(
+                    closed.id,
+                    literal("connection_closed"),
+                    func.max(closed.closed_at),
+                    cast(null(), Uuid),
+                    empty,
+                    empty,
+                    literal(None),
+                    cast(null(), JSON),
+                    literal(True),
+                    cast(null(), Uuid),
+                    cast(null(), Uuid),
+                    empty,
+                )
+                .where(closed.owner == self.owner, closed.kind == "connection_closed")
+                .group_by(closed.id)
+            )
+            available = union_all(events, batches, work, closure).subquery()
+
         a = available.c
         unread = and_(ReadRow.event_id.is_(None), a.active)
 
@@ -191,6 +229,9 @@ class SqlInbox:
                     r.amount,
                     r.days,
                     not r.unread,
+                    r.homework_id,
+                    r.assessment_id,
+                    utc(r.due_at) if r.due_at else None,
                 )
                 for r in await self.session.execute(query)
             ],
@@ -228,6 +269,7 @@ class SqlInbox:
         if row is None:
             row = PreferencesRow(
                 account_id=self.owner,
+                assignment_day=True,
                 day_since=datetime(1970, 1, 1, tzinfo=UTC),
                 hour_since=datetime(1970, 1, 1, tzinfo=UTC),
             )
@@ -236,6 +278,10 @@ class SqlInbox:
 
         row.day_since = (row.day_since or now) if prefs.day else None
         row.hour_since = (row.hour_since or now) if prefs.hour else None
+
+        if row.assignment_day != prefs.assignment_day:
+            row.assignment_since = now if prefs.assignment_day else None
+
         row.assignment_day = prefs.assignment_day
 
     async def candidates(self, now: datetime, until: datetime) -> list[Reminder]:
@@ -295,7 +341,43 @@ class SqlInbox:
 
         return result
 
-    async def remind(self, pending: list[Due]) -> None:
+    async def deadlines(self, now: datetime, until: datetime) -> list[Deadline]:
+        return await self.sources.work.deadlines(
+            self.session,
+            self.sources.connections,
+            self.sources.students,
+            now,
+            until,
+        )
+
+    async def remind(self, pending: list[Due], work: list[tuple[Deadline, datetime]]) -> None:
+        await self.sources.work.project_changes(self.session, self.sources.connections)
+
+        reminders: dict[UUID, WorkNoticeRow] = {}
+
+        for job, instant in work:
+            reminder_id = uuid5(
+                NAMESPACE_URL, f"assignment/{job.connection}/{job.work_id}/{job.due_at.isoformat()}"
+            )
+            reminders[reminder_id] = WorkNoticeRow(
+                id=reminder_id,
+                account_id=job.account,
+                connection_id=job.connection,
+                work_id=job.work_id,
+                occurred_at=instant,
+                due_at=job.due_at,
+                kind="assignment_day",
+            )
+
+        for group in batched(reminders, 500, strict=False):
+            existing = set(
+                await self.session.scalars(
+                    select(WorkNoticeRow.id).where(WorkNoticeRow.id.in_(group))
+                )
+            )
+
+            self.session.add_all(reminders[key] for key in group if key not in existing)
+
         events: dict[UUID, Event] = {}
 
         for item in pending:

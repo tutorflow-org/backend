@@ -68,6 +68,7 @@ class UsageView(BaseModel):
     sent_at: datetime | None
     closed: bool
     title: str
+    homework_id: UUID | None
 
 
 class MaterialView(BaseModel):

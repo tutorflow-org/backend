@@ -21,6 +21,7 @@ class StudentCard(StudentSummary):
     contacts: str | None = field(repr=False)
     notes: str | None = field(repr=False)
     archived_at: datetime | None = None
+    restored_at: datetime | None = None
 
 
 class CalendarImpact(Protocol):

@@ -8,6 +8,7 @@ from .exceptions import RuleViolationError
 
 
 UNSET = sentinel("UNSET")
+MAX_PHOTO_SIZE = 5_000_000
 
 
 @dataclass(frozen=True, slots=True)

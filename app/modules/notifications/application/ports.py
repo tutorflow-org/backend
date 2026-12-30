@@ -19,6 +19,9 @@ class Notice:
     count: int | None
     days: list[int] | None
     read: bool
+    homework_id: UUID | None
+    assessment_id: UUID | None
+    due_at: datetime | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -46,6 +49,15 @@ class Reminder:
 
 
 @dataclass(frozen=True, slots=True)
+class Deadline:
+    account: UUID
+    connection: UUID
+    work_id: UUID
+    due_at: datetime
+    available: datetime
+
+
+@dataclass(frozen=True, slots=True)
 class Due:
     target: Reminder
     kind: str
@@ -63,7 +75,9 @@ class Repository(Protocol):
 
     async def candidates(self, now: datetime, until: datetime) -> list[Reminder]: ...
 
-    async def remind(self, pending: list[Due]) -> None: ...
+    async def deadlines(self, now: datetime, until: datetime) -> list[Deadline]: ...
+
+    async def remind(self, pending: list[Due], work: list[tuple[Deadline, datetime]]) -> None: ...
 
 
 class Transaction(Protocol):

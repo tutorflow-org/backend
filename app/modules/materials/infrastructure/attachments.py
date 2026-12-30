@@ -3,10 +3,11 @@
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .models import MaterialRow
+from .objects import read_bytes
 
 
 async def reserve_files(
@@ -52,7 +53,18 @@ async def read_file(
         )
     ).one_or_none()
 
-    if row is None or row.data is None:
+    if row is None:
         return None
 
-    return row.filename, row.kind, row.data
+    return row.filename, row.kind, await read_bytes(session, item, row.data)
+
+
+async def storage_usage(session: AsyncSession, owner: UUID) -> int:
+    return (
+        await session.scalar(
+            select(func.sum(MaterialRow.size)).where(
+                MaterialRow.tutor_id == owner, MaterialRow.deleted_at.is_(None)
+            )
+        )
+        or 0
+    )

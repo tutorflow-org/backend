@@ -138,9 +138,21 @@ def attachment(file: FileData) -> Response:
     responses={200: {"content": BINARY}},
 )
 async def get_material_content(
-    material_id: UUID, tutor: TutorDep, service: MaterialDep
+    material_id: UUID, actor: TutorDep, service: MaterialDep
 ) -> Response:
-    return attachment(await service.get_content(tutor.id, material_id, None))
+    return attachment(await service.get_content(actor.id, material_id, None))
+
+
+@router.get(
+    "/student/materials/uploads/{material_id}",
+    operation_id="getOwnAnswerFile",
+    response_class=Response,
+    responses={200: {"content": BINARY}},
+)
+async def get_own_answer_file(
+    material_id: UUID, student: StudentDep, service: MaterialDep
+) -> Response:
+    return attachment(await service.get_content(student.id, material_id, None))
 
 
 @router.get(

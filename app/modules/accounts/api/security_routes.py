@@ -1,12 +1,13 @@
 """Запросы восстановления и настройки безопасности владельца аккаунта."""
 
-from fastapi import APIRouter, BackgroundTasks, Depends
+from fastapi import APIRouter, BackgroundTasks, Depends, Request, Response
 
 from app.api.errors import response_spec
 
-from .dependencies import OwnerDep, SecurityDep, check_budget
+from .dependencies import OwnerDep, SecurityDep, check_budget, clear_cookie
 from .schemas import (
     ChangePassword,
+    CloseAccount,
     ConfirmEmailChange,
     ConfirmPasswordReset,
     SecurityCodeSent,
@@ -126,3 +127,15 @@ async def confirm_email_change(
     await service.confirm_email_change(owner, body.email, body.code)
 
     return SecurityMessage(message="Почта для входа изменена. Остальные сеансы завершены.")
+
+
+@router.post("/me/close", operation_id="closeAccount", responses=owner_errors)
+async def close_account(
+    request: Request, body: CloseAccount, owner: OwnerDep, service: SecurityDep, response: Response
+) -> SecurityMessage:
+    await service.close_account(owner, body.current_password.get_secret_value())
+    clear_cookie(request, response)
+
+    return SecurityMessage(
+        message="Доступ закрыт. Ваша учётная запись удалена. Очистка копий файлов выполняется отдельно."
+    )

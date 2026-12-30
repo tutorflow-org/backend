@@ -6,7 +6,7 @@ from datetime import datetime
 from uuid import UUID
 
 from ..domain import INTERVALS, due_at
-from .ports import Due, Inbox, Preferences, TransactionFactory
+from .ports import Deadline, Due, Inbox, Preferences, TransactionFactory
 
 
 class NoticeUnavailableError(Exception):
@@ -55,6 +55,16 @@ class NotificationService:
                     if instant is not None:
                         pending.append(Due(row, kind, instant))
 
-            await tx.repository.remind(pending)
+            work: list[tuple[Deadline, datetime]] = []
+
+            for deadline in await tx.repository.deadlines(now, now + INTERVALS["day"]):
+                instant = due_at(
+                    "day", deadline.due_at, now, deadline.available, deadline.available
+                )
+
+                if instant is not None:
+                    work.append((deadline, instant))
+
+            await tx.repository.remind(pending, work)
 
             await tx.commit_projection()

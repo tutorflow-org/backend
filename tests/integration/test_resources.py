@@ -207,6 +207,11 @@ async def test_failed_schema_check_drops_unpublished_services(case, monkeypatch)
             "finance",
             "materials",
             "notifications",
+            "homework",
+            "support",
+            "exams",
+            "assessments",
+            "progress",
             "engine",
         )
     )

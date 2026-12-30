@@ -9,6 +9,7 @@ COPY pyproject.toml uv.lock ./
 RUN uv sync --locked --no-dev --group postgres --no-install-project --no-python-downloads
 
 FROM base AS runtime
+RUN apt-get update && apt-get install -y --no-install-recommends fonts-dejavu-core && rm -rf /var/lib/apt/lists/*
 COPY --from=dependencies /srv/.venv /srv/.venv
 COPY app/ app/
 COPY migrations/ migrations/

@@ -55,6 +55,8 @@ class MaterialService:
     now: Callable[[], datetime]
     identify: Callable[[bytes], str | None]
     upload_slots: asyncio.BoundedSemaphore
+    tutor_quota: int
+    student_quota: int
 
     async def upload(
         self, owner: UUID, key: UUID, name: str, data: bytes, *, answer: bool = False
@@ -85,7 +87,12 @@ class MaterialService:
 
             item = uuid7()
 
-            tx.repository.stage(item, file, self.now())
+            limit = self.student_quota if action == "uploadAnswerFile" else self.tutor_quota
+
+            if await tx.repository.usage() + len(file.data) > limit:
+                raise MaterialError("quota_exceeded")
+
+            await tx.repository.stage(item, file, self.now())
             await tx.commit(item)
 
             return item

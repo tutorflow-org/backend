@@ -1,20 +1,37 @@
 """Запросы к профилям, учётным данным и счётчикам входа."""
 
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import delete, select, text, update
+from sqlalchemy import delete, exists, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import ReceiptRow, utc
 
 from ...application.ports import AttemptRecord, Credentials, ProfileRecord, ProfileRecordForUpdate
-from ..models import AccountRow, LoginAttemptRow
+from ..models import AccountRow, CommandRow, LoginAttemptRow, PhotoRow, RegistrationRow
 
 
 @dataclass(frozen=True, slots=True)
 class SqlAccounts:
     session: AsyncSession
+    on_close: Callable[[AsyncSession, UUID, datetime], Awaitable[None]] | None = None
+
+    async def close(self, account_id: UUID, email: str, now: datetime) -> None:
+        if self.on_close is None:
+            raise RuntimeError("Не задана обработка данных второй стороны.")
+
+        await self.on_close(self.session, account_id, now)
+
+        registrations = select(RegistrationRow.id).where(RegistrationRow.email == email)
+
+        await self.session.execute(
+            delete(CommandRow).where(CommandRow.registration_id.in_(registrations))
+        )
+        await self.session.execute(delete(RegistrationRow).where(RegistrationRow.email == email))
+        await self.session.execute(delete(AccountRow).where(AccountRow.id == account_id))
 
     async def find_action(self, account_id: UUID, key: UUID) -> tuple[str, UUID] | None:
         row = await self.session.get(ReceiptRow, (account_id, key))
@@ -28,10 +45,12 @@ class SqlAccounts:
             )
 
     async def find_credentials(self, email: str) -> Credentials | None:
-        query = select(AccountRow.id, AccountRow.password_hash).where(AccountRow.email == email)
+        query = select(AccountRow.id, AccountRow.password_hash, AccountRow.blocked).where(
+            AccountRow.email == email
+        )
         row = (await self.session.execute(query)).one_or_none()
 
-        return Credentials(row.id, row.password_hash) if row else None
+        return Credentials(row.id, row.password_hash, row.blocked) if row else None
 
     async def create_account(
         self, account_id: UUID, email: str, password_hash: str, *, role: str
@@ -43,8 +62,9 @@ class SqlAccounts:
         await self.session.flush()
 
     async def find_profile(self, account_id: UUID, *, for_update: bool) -> ProfileRecord | None:
-        query = select(AccountRow.role, AccountRow.name, AccountRow.timezone).where(
-            AccountRow.id == account_id
+        photo = exists().where(PhotoRow.account_id == AccountRow.id).label("has_photo")
+        query = select(AccountRow.role, AccountRow.name, AccountRow.timezone, photo).where(
+            AccountRow.id == account_id, AccountRow.blocked.is_(False)
         )
 
         if for_update:
@@ -52,7 +72,7 @@ class SqlAccounts:
 
         row = (await self.session.execute(query)).one_or_none()
 
-        return ProfileRecord(row.name, row.timezone, row.role) if row else None
+        return ProfileRecord(row.name, row.timezone, row.role, row.has_photo) if row else None
 
     async def save_profile(self, account_id: UUID, profile: ProfileRecordForUpdate) -> None:
         await self.session.execute(

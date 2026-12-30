@@ -53,3 +53,12 @@ class TransferRow(Timestamps, Base):
     title: Mapped[str]
     sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class ObjectRow(Base):
+    __tablename__ = "material_objects"
+    last_failure: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    material_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("materials.id", ondelete="SET NULL"), unique=True
+    )
