@@ -35,6 +35,7 @@ class InvitationView(BaseModel):
 
 class TutorView(BaseModel):
     model_config = ConfigDict(from_attributes=True)
+    connection_id: UUID
     id: UUID
     name: str
     archived: bool

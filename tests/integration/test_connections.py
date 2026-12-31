@@ -154,6 +154,8 @@ async def test_new_connection_cannot_see_past_or_private_information_and_old_one
 
         data = await calendar(pupil)
 
+        assert data["tutors"][0]["connection_id"] == first["id"]
+        assert data["tutors"][0]["id"] == data["lessons"][0]["tutor_id"]
         assert [x["id"] for x in data["lessons"]] == [current, future]
         assert data["next_lesson"] == data["lessons"][0]
         assert set(data["next_lesson"]) == {
@@ -181,7 +183,11 @@ async def test_new_connection_cannot_see_past_or_private_information_and_old_one
         await register_student(replacement, fresh["token"])
         assert (await accept(replacement, fresh)).status_code == 200
         assert (await change(case, card, "disconnect", first["id"])).status_code == 409
-        assert [x["id"] for x in (await calendar(replacement))["lessons"]] == [future]
+
+        new_calendar = await calendar(replacement)
+
+        assert new_calendar["tutors"][0]["connection_id"] == fresh["id"]
+        assert [x["id"] for x in new_calendar["lessons"]] == [future]
 
 
 @pytest.mark.br(id="BR-042")

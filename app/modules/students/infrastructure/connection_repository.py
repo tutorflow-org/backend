@@ -196,6 +196,7 @@ class SqlConnections:
     async def memberships(self, account_id: UUID) -> list[Membership]:
         query = (
             select(
+                ConnectionRow.id.label("connection_id"),
                 ConnectionRow.tutor_id,
                 ConnectionRow.student_id,
                 ConnectionRow.connected_at,
@@ -212,6 +213,7 @@ class SqlConnections:
 
         return [
             Membership(
+                row.connection_id,
                 row.tutor_id,
                 row.student_id,
                 utc(row.connected_at),
