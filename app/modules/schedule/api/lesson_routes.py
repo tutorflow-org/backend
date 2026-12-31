@@ -51,10 +51,11 @@ async def list_lessons(
     start: Timestamp | None = None,
     end: Timestamp | None = None,
     student_id: UUID | None = None,
+    scope: Literal["all", "overview", "attention", "assignable"] = "all",
     offset: Offset = 0,
     limit: Annotated[int, Query(ge=1, le=200)] = 100,
 ) -> list[LessonResponse]:
-    rows = await service.list_lessons(tutor.id, start, end, student_id, offset, limit)
+    rows = await service.list_lessons(tutor.id, start, end, student_id, offset, limit, scope)
 
     return [LessonResponse.model_validate(row) for row in rows]
 

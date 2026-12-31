@@ -93,6 +93,7 @@ class LessonView(LessonRecord):
             series.price if series else None,
             archived,
             series_id=row.series_id,
+            assignment_connection_id=row.assignment_connection_id,
         )
 
 
@@ -253,9 +254,13 @@ class LessonService:
                 tx.repository.add(lesson)
 
             await tx.repository.notify(lessons[0], "series" if lessons[0].series else "scheduled")
+            await tx.repository.flush()
+
+            first = await _get_lesson(tx.repository, lessons[0].id)
+
             await tx.commit(lessons[0].id)
 
-            return LessonView.at(lessons[0], self.now())
+            return LessonView.at(first, self.now())
 
     async def update_lesson(
         self, tutor_id: UUID, lesson_id: UUID, key: UUID, command: UpdateLesson
@@ -299,6 +304,7 @@ class LessonService:
         student_id: UUID | None,
         offset: int,
         limit: int,
+        scope: str = "all",
     ) -> list[LessonView]:
         with _translate_errors():
             validate_period(start, end)
@@ -313,7 +319,7 @@ class LessonService:
                     if await extend_calendar(tx.repository, through):
                         await tx.commit_projection()
 
-            records = await tx.repository.list_lessons(start, end, student_id, offset, limit)
+            records = await tx.repository.list_lessons(start, end, student_id, offset, limit, scope)
             now = self.now()
 
             return [LessonView.at(record, now) for record in records]

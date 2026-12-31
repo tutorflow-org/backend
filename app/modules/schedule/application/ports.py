@@ -67,6 +67,7 @@ class LessonRecord(Slot):
     is_exception: bool
     archived_at: datetime | None
     revision: UUID | None
+    assignment_connection_id: UUID | None = field(default=None, kw_only=True, compare=False)
 
 
 class LessonRepository(Protocol):
@@ -103,6 +104,7 @@ class LessonRepository(Protocol):
         student_id: UUID | None,
         offset: int,
         limit: int,
+        scope: str,
     ) -> list[LessonRecord]: ...
 
 

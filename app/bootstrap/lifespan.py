@@ -225,6 +225,7 @@ async def lifespan(
         lesson_service = schedule.create_schedule(
             sessions,
             students.student_directory,
+            students.active_connections,
             finance.payment_dates,
             settings.code_secret.get_secret_value(),
             now,
