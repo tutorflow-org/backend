@@ -1,8 +1,9 @@
 """Сборка расписания с доступом к проекции имён учеников."""
 
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from datetime import datetime
 from functools import partial
+from uuid import UUID
 
 from sqlalchemy import Subquery
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -20,11 +21,21 @@ def create_schedule(
     payments: Subquery,
     secret: str,
     now: Callable[[], datetime],
+    notify_lesson: Callable[
+        [AsyncSession, UUID, str, datetime, tuple[int, ...] | None], Awaitable[None]
+    ],
 ) -> LessonService:
     return LessonService(
         transactions(
             sessions,
-            partial(SqlLessons, students=students, payments=payments, remove_payment=clear_payment),
+            partial(
+                SqlLessons,
+                students=students,
+                payments=payments,
+                remove_payment=clear_payment,
+                notify_lesson=notify_lesson,
+                now=now,
+            ),
             secret.encode(),
             lambda: OperationRejectedError("command_conflict"),
         ),

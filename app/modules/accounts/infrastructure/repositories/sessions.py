@@ -4,13 +4,13 @@ from dataclasses import dataclass
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import delete, update
+from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import utc
 
 from ...application.ports import SessionRecord
-from ..models import SessionRow
+from ..models import AccountRow, SessionRow
 
 
 @dataclass(frozen=True, slots=True)
@@ -28,7 +28,14 @@ class SqlSessions:
         )
 
     async def find(self, digest: str, *, for_update: bool) -> SessionRecord | None:
-        row = await self.session.get(SessionRow, digest, with_for_update=for_update)
+        query = (
+            select(SessionRow)
+            .join(AccountRow)
+            .where(SessionRow.id == digest, AccountRow.blocked.is_(False))
+        )
+        row = await self.session.scalar(
+            query.with_for_update(of=SessionRow) if for_update else query
+        )
 
         return SessionRecord(row.account_id, row.remember, utc(row.expires_at)) if row else None
 

@@ -217,9 +217,13 @@ class StudentService:
                         student_id, card.archived_at, now
                     )
 
-                updated = replace(card, archived_at=now if action == "archive" else None)
+                updated = replace(
+                    card,
+                    archived_at=now if action == "archive" else None,
+                    restored_at=card.restored_at if action == "archive" else now,
+                )
 
-                await tx.repository.update(updated, {"archived_at"})
+                await tx.repository.update(updated, {"archived_at", "restored_at"})
 
             await tx.commit(student_id)
 

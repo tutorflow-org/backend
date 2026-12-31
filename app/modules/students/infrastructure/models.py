@@ -29,15 +29,21 @@ class StudentRow(Timestamps, Base):
     id: Mapped[UUID] = mapped_column(primary_key=True)
     tutor_id: Mapped[UUID] = mapped_column(ForeignKey("accounts.id", ondelete="CASCADE"))
     name: Mapped[str] = mapped_column(String(200))
+    connection_count: Mapped[int] = mapped_column(server_default=text("0"))
     duration: Mapped[int | None]
     price: Mapped[int | None]
     contacts: Mapped[bytes | None]
     notes: Mapped[bytes | None]
     archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    restored_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 student_directory = select(
-    StudentRow.id, StudentRow.tutor_id, StudentRow.name, StudentRow.archived_at
+    StudentRow.id,
+    StudentRow.tutor_id,
+    StudentRow.name,
+    StudentRow.archived_at,
+    StudentRow.restored_at,
 ).subquery("student_directory")
 
 
@@ -76,3 +82,18 @@ class ConnectionRow(Timestamps, Base):
     account_id: Mapped[UUID | None] = mapped_column(ForeignKey("accounts.id", ondelete="CASCADE"))
     connected_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+active_connections = (
+    select(
+        ConnectionRow.id,
+        ConnectionRow.tutor_id,
+        ConnectionRow.student_id,
+        ConnectionRow.account_id,
+        ConnectionRow.connected_at,
+        (StudentRow.connection_count == 1).label("first_connection"),
+    )
+    .join(StudentRow)
+    .where(ConnectionRow.revoked_at.is_(None), ConnectionRow.account_id.is_not(None))
+    .subquery("active_connections")
+)

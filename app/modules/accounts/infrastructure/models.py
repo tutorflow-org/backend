@@ -3,7 +3,7 @@
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, String, func
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, String, false, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import Base, Timestamps
@@ -19,6 +19,7 @@ class AccountRow(Timestamps, Base):
     email: Mapped[str] = mapped_column(String(320), unique=True)
     password_hash: Mapped[str]
     role: Mapped[str] = mapped_column(String(24))
+    blocked: Mapped[bool] = mapped_column(default=False, server_default=false())
     name: Mapped[str | None] = mapped_column(String(100))
     timezone: Mapped[str | None] = mapped_column(String(128))
 
@@ -118,3 +119,16 @@ Index(
     postgresql_where=SecurityMailRow.kind.in_(("reset", "email")),
     sqlite_where=SecurityMailRow.kind.in_(("reset", "email")),
 )
+
+
+class PhotoRow(Timestamps, Base):
+    __tablename__ = "account_photos"
+    __table_args__ = (
+        CheckConstraint("media_type IN ('image/jpeg', 'image/png')", name="ck_profile_photo_type"),
+        CheckConstraint("length(data) BETWEEN 1 AND 5000000", name="ck_profile_photo_size"),
+    )
+    account_id: Mapped[UUID] = mapped_column(
+        ForeignKey("accounts.id", ondelete="CASCADE"), primary_key=True
+    )
+    media_type: Mapped[str] = mapped_column(String(10))
+    data: Mapped[bytes]

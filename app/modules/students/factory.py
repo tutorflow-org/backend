@@ -6,6 +6,7 @@ from contextlib import asynccontextmanager
 from datetime import datetime
 from uuid import UUID
 
+from sqlalchemy import Subquery
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.database.operations import transactions
@@ -22,6 +23,7 @@ def create_students(
     now: Callable[[], datetime],
     calendar: Callable[[AsyncSession, UUID], StudentCalendar],
     adapters: ConnectionAdapters,
+    work_history: tuple[Subquery, ...] = (),
 ) -> tuple[StudentService, ConnectionService]:
     material = (
         bytes.fromhex(key)
@@ -36,7 +38,7 @@ def create_students(
 
 
     def repository(session: AsyncSession, tutor_id: UUID) -> SqlStudents:
-        return SqlStudents(session, tutor_id, private, calendar(session, tutor_id))
+        return SqlStudents(session, tutor_id, private, calendar(session, tutor_id), work_history)
 
 
     def connections(session: AsyncSession, _owner: UUID) -> SqlConnections:

@@ -1,5 +1,6 @@
 """Подключение сценариев аккаунта и защищённой cookie браузера."""
 
+from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from functools import partial
 from typing import Annotated, cast
@@ -108,7 +109,7 @@ class CurrentAccount:
 
 
 async def current_account(
-    role: str,
+    role: str | None,
     service: ProfileDep,
     token: TokenDep,
     request: Request,
@@ -129,6 +130,7 @@ async def current_account(
     return CurrentAccount(result.id, result.timezone)
 
 
+AccountDep = Annotated[CurrentAccount, Depends(partial(current_account, None))]
 TutorDep = Annotated[CurrentAccount, Depends(partial(current_account, "tutor"))]
 StudentDep = Annotated[CurrentAccount, Depends(partial(current_account, "student"))]
 
@@ -141,3 +143,20 @@ def clear_cookie(request: Request, response: Response) -> None:
         secure=request.app.state.settings.secure_cookies,
         samesite="strict",
     )
+
+
+async def read_photo(request: Request, service: ProfileDep) -> AsyncIterator[bytes]:
+    async with service.upload_slots:
+        data = bytearray()
+
+        async for chunk in request.stream():
+            service.check_photo_size(len(data) + len(chunk))
+            data.extend(chunk)
+
+        body = bytes(data)
+
+        del data
+        yield body
+
+
+PhotoBody = Annotated[bytes, Depends(read_photo)]

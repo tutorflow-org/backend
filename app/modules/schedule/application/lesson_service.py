@@ -252,6 +252,7 @@ class LessonService:
             for lesson in lessons:
                 tx.repository.add(lesson)
 
+            await tx.repository.notify(lessons[0], "series" if lessons[0].series else "scheduled")
             await tx.commit(lessons[0].id)
 
             return LessonView.at(lessons[0], self.now())
@@ -275,6 +276,12 @@ class LessonService:
             await tx.repository.flush()
 
             lesson = await _get_lesson(tx.repository, result)
+
+            if (first.starts_at, first.ends_at) != (
+                lesson.starts_at,
+                lesson.ends_at,
+            ) or command.weekly is not None:
+                await tx.repository.notify(lesson, "rescheduled")
 
             await tx.commit(result)
 
@@ -344,6 +351,9 @@ class LessonService:
 
                     await tx.repository.update_lessons([row])
 
+                    if action == "cancelLesson":
+                        await tx.repository.notify(row, "cancelled")
+
                 await tx.commit(row.id)
 
             return LessonView.at(row, self.now())
@@ -368,6 +378,7 @@ class LessonService:
             row = replace(row, status=PLANNED, revision=uuid7())
 
             await tx.repository.update_lessons([row])
+            await tx.repository.notify(row, "restored")
             await tx.commit(row.id)
 
             return LessonView.at(row, self.now())

@@ -9,6 +9,12 @@ from ..application import OperationRejectedError
 
 
 FAILURES: dict[str, ErrorDetails] = {
+    "invalid_photo": (
+        422,
+        "Выберите одиночное изображение JPEG или PNG до 16 мегапикселей.",
+        "photo",
+    ),
+    "photo_too_large": (422, "Выберите фотографию размером до 5 МБ.", "photo"),
     "not_found": (404, "Запись не найдена.", None),
     "password_mismatch": (422, "Пароли не совпадают.", "password_confirmation"),
     "weak_password": (

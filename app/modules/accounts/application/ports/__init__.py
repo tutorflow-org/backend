@@ -1,6 +1,7 @@
 """Порты хранения, почты и проверки учётных данных."""
 
 from .mail import DeliveryFailedError, DeliveryUncertainError, Mailbox, RegistrationMail
+from .photos import PhotoProcessor, PhotoRepository, ProfilePhoto
 from .repositories import (
     AccountRepository,
     AttemptRecord,
@@ -21,6 +22,9 @@ from .transaction import TransactionFactory, UnitOfWork
 
 
 __all__ = [
+    "PhotoProcessor",
+    "PhotoRepository",
+    "ProfilePhoto",
     "AccountRepository",
     "MaintenanceRepository",
     "AttemptRecord",

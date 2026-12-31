@@ -79,6 +79,7 @@ class ProfileView(BaseModel):
     id: UUID
     role: Literal["tutor", "student"]
     display_name: str
+    has_photo: bool
     name: str | None
     timezone: str | None
 
@@ -120,6 +121,11 @@ class ConfirmPasswordReset(PasswordFields):
 
 
 class ChangePassword(PasswordFields):
+    current_password: SecretStr = Field(min_length=1, max_length=128)
+
+
+class CloseAccount(BaseModel):
+    model_config = ConfigDict(extra="forbid")
     current_password: SecretStr = Field(min_length=1, max_length=128)
 
 

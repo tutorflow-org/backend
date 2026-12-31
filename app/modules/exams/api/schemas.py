@@ -1,0 +1,38 @@
+"""Структура спецификации и параметры подбора оригиналов."""
+
+from datetime import date
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, Field
+
+
+class TemplateView(BaseModel):
+    revision: str
+    subject: str
+    year: int
+    minutes: int
+    maxima: list[int]
+    groups: list[list[int]]
+    specs_url: str
+
+
+class ExamItem(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
+    code: str
+    revision: str
+    position: int
+    content: str
+    passage: str | None
+    source: str
+    checked_on: date
+
+
+class Selection(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    questions: list[UUID] = Field(min_length=1, max_length=27)
+    full: bool = True
+
+
+class Reference(BaseModel):
+    id: UUID

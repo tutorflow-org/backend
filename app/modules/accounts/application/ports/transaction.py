@@ -4,6 +4,7 @@ from collections.abc import Callable
 from contextlib import AbstractAsyncContextManager
 from typing import Protocol
 
+from .photos import PhotoRepository
 from .repositories import (
     AccountRepository,
     MaintenanceRepository,
@@ -14,6 +15,7 @@ from .repositories import (
 
 
 class UnitOfWork(Protocol):
+    photos: PhotoRepository
     maintenance: MaintenanceRepository
     accounts: AccountRepository
     registrations: RegistrationRepository

@@ -8,12 +8,25 @@ from openapi_spec_validator import validate
 from sqlalchemy import select
 
 from app.modules.finance import payment_dates
-from app.modules.schedule import lesson_facts
+from app.modules.schedule import lesson_access, lesson_facts
 from app.modules.students import student_directory
 
 
-async def test_public_api_contract(case):
-    spec = case.app.openapi()
+def test_public_api_contract():
+    from secrets import token_hex
+
+    from app import create_app
+    from app.bootstrap import Settings
+
+
+    spec = create_app(
+        Settings(
+            database_url="sqlite+aiosqlite://",
+            code_secret=token_hex(32),
+            web_origin="https://testserver",
+            environment="dev",
+        )
+    ).openapi()
 
     validate(spec)
 
@@ -21,6 +34,67 @@ async def test_public_api_contract(case):
 
     assert len(ids) == sum(len(item) for item in spec["paths"].values())
     assert ids == {
+        "getOwnAnswerFile",
+        "getMyPhoto",
+        "removeMyPhoto",
+        "replaceMyPhoto",
+        "closeAccount",
+        "eraseHistory",
+        "listClosedHistories",
+        "readSharedReport",
+        "readSharedReportPdf",
+        "assembleExam",
+        "assignAssessment",
+        "assignHomework",
+        "cancelHomework",
+        "cancelTestIssue",
+        "changeHomeworkDeadline",
+        "correctTestIssues",
+        "createAssessment",
+        "createReport",
+        "deleteAssessment",
+        "getAssessment",
+        "getExamTemplate",
+        "getHomework",
+        "getHomeworkFile",
+        "getMyProgress",
+        "getReportPdf",
+        "getStudentHomework",
+        "getStudentHomeworkFile",
+        "getStudentProgress",
+        "getStudentTest",
+        "getStudentTestFile",
+        "getTestFile",
+        "getTestIssue",
+        "gradeAttempt",
+        "gradeHomework",
+        "listAssessments",
+        "listExamQuestions",
+        "listHomework",
+        "listReports",
+        "listStudentHomework",
+        "listStudentTests",
+        "listTestIssues",
+        "previewAssessmentRecheck",
+        "previewTestCorrections",
+        "recheckAssessment",
+        "returnHomework",
+        "saveAssessment",
+        "saveHomeworkDraft",
+        "saveTestAnswer",
+        "shareReport",
+        "startAttempt",
+        "submitAttempt",
+        "submitHomework",
+        "updateHomework",
+        "updateTestLimits",
+        "createTicket",
+        "findSupportAccount",
+        "getTicket",
+        "listStaffActions",
+        "listTickets",
+        "manageAccount",
+        "replyTicket",
         "startRegistration",
         "previewInvitation",
         "acceptInvitation",
@@ -61,10 +135,24 @@ async def test_public_api_contract(case):
         "changePaymentDate",
         "listPaidLessons",
         "listOutstandingLessons",
+        "listNotifications",
+        "readNotification",
+        "readAllNotifications",
+        "getReminderSettings",
+        "updateReminderSettings",
+        "uploadMaterial",
+        "uploadAnswerFile",
+        "addMaterialLink",
+        "sendMaterials",
+        "updateLibrary",
+        "removeMaterial",
+        "getMaterialContent",
+        "getReceivedContent",
+        "listMaterials",
+        "listReceivedMaterials",
     }
     assert spec["paths"]["/api/me/profile"]["patch"]["security"] == [{"SessionCookie": []}]
     assert all(path.startswith("/api/") for path in spec["paths"])
-    assert (await case.client.get("/health/ready")).status_code == 204
 
     paths = spec["paths"]
     start = paths["/api/registrations"]["post"]
@@ -81,6 +169,8 @@ async def test_public_api_contract(case):
             assert "application/problem+json" in operation["responses"]["500"]["content"]
 
             requires_owner = operation["operationId"] not in {
+                "readSharedReport",
+                "readSharedReportPdf",
                 "startRegistration",
                 "resendRegistrationCode",
                 "confirmRegistration",
@@ -110,6 +200,7 @@ async def test_public_api_contract(case):
 
 
 async def test_lesson_patch_matches_schema_for_missing_null_and_valid_fields(case):
+    assert (await case.client.get("/health/ready")).status_code == 204
     await case.register()
 
     fields = {"starts_at": "2027-01-06T10:00:00+05:45", "duration": 60, "price": 1500}
@@ -171,6 +262,7 @@ async def test_shared_projections_preserve_owner_types_and_public_fields(case):
             "tutor_id": owner,
             "name": "Саша",
             "archived_at": None,
+            "restored_at": None,
         }
         assert await projection(lesson_facts) == {
             "id": lesson,
@@ -182,6 +274,12 @@ async def test_shared_projections_preserve_owner_types_and_public_fields(case):
             "price": 1200,
             "status": "planned",
         }
+
+        public = await projection(lesson_access)
+
+        assert public["id"] == lesson and public["student_excluded_at"] is None
+        assert public["remind_from"] == case.clock.now()
+        assert "price" not in public
 
         payment = await projection(payment_dates)
 

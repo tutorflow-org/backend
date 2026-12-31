@@ -34,6 +34,7 @@ class PublicLesson(Protocol):
 @dataclass(frozen=True, slots=True)
 class ConnectionAdapters:
     names: Callable[[AsyncSession, set[UUID]], Awaitable[dict[UUID, str]]]
+    close_access: Callable[[AsyncSession, UUID, datetime], Awaitable[None]]
     open_calendar: Callable[[AsyncSession, UUID, UUID, datetime], Awaitable[None]]
     lessons: Callable[
         [AsyncSession, UUID, UUID, datetime, datetime, datetime, datetime, datetime | None],
@@ -148,6 +149,7 @@ class SqlConnections:
         return await self.session.scalar(query) is not None
 
     async def revoke(self, invitation_id: UUID, now: datetime) -> None:
+        await self.adapters.close_access(self.session, invitation_id, now)
         await self.session.execute(
             update(ConnectionRow)
             .where(ConnectionRow.id == invitation_id)
@@ -176,6 +178,13 @@ class SqlConnections:
             update(ConnectionRow)
             .where(ConnectionRow.id == invitation.id)
             .values(account_id=account_id, connected_at=now, encrypted_token=None)
+        )
+        await self.session.execute(
+            update(StudentRow)
+            .where(
+                StudentRow.id == invitation.student_id, StudentRow.tutor_id == invitation.tutor_id
+            )
+            .values(connection_count=StudentRow.connection_count + 1)
         )
         await self.adapters.open_calendar(
             self.session, invitation.tutor_id, invitation.student_id, now

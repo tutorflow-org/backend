@@ -5,6 +5,7 @@ from functools import cache
 from ipaddress import IPv4Address, IPv6Address
 from pathlib import Path
 from typing import Literal, Self
+from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, HttpUrl, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -20,6 +21,15 @@ class SmtpSettings(BaseModel):
     sender: EmailStr
 
 
+class S3Settings(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid", hide_input_in_errors=True)
+    endpoint: HttpUrl
+    region: str = Field(min_length=1)
+    bucket: str = Field(min_length=1)
+    access_key: SecretStr = Field(min_length=1)
+    secret_key: SecretStr = Field(min_length=1)
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_nested_delimiter="_",
@@ -32,6 +42,10 @@ class Settings(BaseSettings):
     environment: Literal["dev", "prod"]
     api_host: IPv4Address | IPv6Address = IPv4Address("127.0.0.1")
     api_port: int = Field(default=8767, ge=1, le=65535)
+    s3: S3Settings | None = None
+    tutor_quota: int = Field(default=5_000_000_000, gt=0)
+    student_quota: int = Field(default=1_000_000_000, gt=0)
+    support_operators: frozenset[UUID] = frozenset()
     smtp: SmtpSettings | None = None
     database_url: SecretStr
     student_data_key: SecretStr | None = None
@@ -49,6 +63,9 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def validate_origin(self) -> Self:
+        if self.s3 and self.s3.endpoint.scheme != "https" and not self.is_dev:
+            raise ValueError("Для S3 в рабочей среде нужен HTTPS.")
+
         origin = self.web_origin
 
         if (

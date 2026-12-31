@@ -106,6 +106,7 @@ async def test_invitation_checked_only_on_new_start_not_resend_confirm_or_replay
         "role": "student",
         "name": None,
         "display_name": "Ученик",
+        "has_photo": False,
         "timezone": None,
     }
     assert (await case.command(START, body, key)).json()["code"] == "registration_completed"

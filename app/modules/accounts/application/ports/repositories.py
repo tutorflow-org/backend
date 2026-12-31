@@ -10,6 +10,7 @@ from uuid import UUID
 class Credentials:
     account_id: UUID
     password_hash: str = field(repr=False)
+    blocked: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -21,6 +22,7 @@ class ProfileRecordForUpdate:
 @dataclass(frozen=True, slots=True)
 class ProfileRecord(ProfileRecordForUpdate):
     role: str
+    has_photo: bool
 
 
 @dataclass(frozen=True, slots=True)
@@ -66,6 +68,8 @@ class SessionRecord:
 
 
 class AccountRepository(Protocol):
+    async def close(self, account_id: UUID, email: str, now: datetime) -> None: ...
+
     async def find_email(self, account_id: UUID) -> str | None: ...
 
     async def save_password(self, account_id: UUID, password_hash: str) -> None: ...

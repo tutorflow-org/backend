@@ -5,12 +5,14 @@ lazy from .adapters import (
     HmacRegistrationCodes,
     LocalMailbox,
     PasswordBlocklist,
+    PhotoWorker,
     SmtpMailbox,
 )
 lazy from .unit_of_work import transaction as open_transaction
 
 
 __all__ = [
+    "PhotoWorker",
     "PasswordBlocklist",
     "Argon2Passwords",
     "HmacRegistrationCodes",
