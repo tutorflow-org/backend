@@ -6,7 +6,7 @@ from uuid import UUID
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StringConstraints
 
-from ..application import Adjust, Assign, Document, Grade, Recheck
+from ..application import Adjust, Answer, Assign, Document, Grade, Recheck
 
 
 type Title = Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)]
@@ -113,10 +113,11 @@ class AnswerInput(Input):
 
 
 class TestAnswer(Input):
+    revision: int = Field(ge=1)
     answer: AnswerInput | None
 
-    def command(self) -> dict[str, object] | None:
-        return self.answer.model_dump(mode="json") if self.answer else None
+    def command(self) -> Answer:
+        return Answer(self.revision, self.answer.model_dump(mode="json") if self.answer else None)
 
 
 class Submission(Input):

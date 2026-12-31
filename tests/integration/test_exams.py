@@ -7,7 +7,7 @@ from sqlalchemy import update
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.modules.exams.infrastructure.models import SourceRow
-from tests.integration.test_assessments import assign, connect, put, start, view
+from tests.integration.test_assessments import assign, connect, put_answer, start, view
 from tests.integration.test_connections import participant
 
 
@@ -100,9 +100,7 @@ async def test_training_progress_uses_exam_numbers_after_grading(case):
         student = await connect(case, learner)
         issue, attempt = await start(case, learner, doc, student)
 
-        assert (
-            await put(learner, attempt + "/answers/1", {"answer": {"text": "Решение"}})
-        ).status_code == 200
+        assert (await put_answer(learner, attempt, 1, {"text": "Решение"})).status_code == 200
         assert (
             await learner.command(attempt + "/submit", {"allow_empty": True})
         ).status_code == 200

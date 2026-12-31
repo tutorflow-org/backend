@@ -38,6 +38,12 @@ class Adjust:
 
 
 @dataclass(frozen=True, slots=True)
+class Answer:
+    revision: int
+    answer: Data | None
+
+
+@dataclass(frozen=True, slots=True)
 class Grade:
     revision: int
     position: int | None

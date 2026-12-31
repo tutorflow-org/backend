@@ -37,24 +37,31 @@ async def list_test_issues(
     service: AssessmentDep,
     student_id: UUID | None = None,
     batch_id: UUID | None = None,
+    attention_only: bool = False,
     offset: Offset = 0,
     limit: PageLimit = 50,
 ) -> list[IssueSummary]:
     return [
         IssueSummary.model_validate(row)
         for row in await service.attempts.list_issues(
-            tutor.id, False, offset, limit, batch_id, student_id
+            tutor.id, False, offset, limit, batch_id, student_id, attention_only
         )
     ]
 
 
 @router.get("/student/test-issues", operation_id="listStudentTests")
 async def list_student_tests(
-    student: StudentDep, service: AssessmentDep, offset: Offset = 0, limit: PageLimit = 50
+    student: StudentDep,
+    service: AssessmentDep,
+    offset: Offset = 0,
+    limit: PageLimit = 50,
+    attention_only: bool = False,
 ) -> list[IssueSummary]:
     return [
         IssueSummary.model_validate(row)
-        for row in await service.attempts.list_issues(student.id, True, offset, limit)
+        for row in await service.attempts.list_issues(
+            student.id, True, offset, limit, attention_only=attention_only
+        )
     ]
 
 
