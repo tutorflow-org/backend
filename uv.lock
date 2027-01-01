@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = "==3.15.*"
 resolution-markers = [
     "platform_python_implementation != 'PyPy'",
@@ -194,7 +194,7 @@ dev = [
 ]
 full = [
     { name = "alembic", specifier = ">=1.15,<2" },
-    { name = "boto3-stubs-lite", extras = ["s3"], specifier = ">=1.38,<2" },
+    { name = "boto3-stubs-lite", extras = ["s3"], specifier = ">=1.45.8,<2" },
     { name = "coverage", specifier = ">=7.14,<8" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.3.10,<4" },
     { name = "pyright" },
@@ -235,15 +235,15 @@ wheels = [
 
 [[package]]
 name = "boto3-stubs-lite"
-version = "1.45.10"
+version = "1.45.8"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "botocore-stubs" },
     { name = "types-s3transfer" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/c4/35/5e59c50c25b3c3781b7d16032a35cc96ac17167fa8ac85258147c345fd2c/boto3_stubs_lite-1.45.10.tar.gz", hash = "sha256:bddda05d981a6f9c2bc2cd3ace87baa6df6af8d4c098a97192ccc613dc042e8c", size = 78574, upload-time = "2026-12-30T01:13:47.47Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/e8/b9/fda63196186791f0fc0ef5f682cd2c675083959b606c31483d00fb57ea30/boto3_stubs_lite-1.45.8.tar.gz", hash = "sha256:bdbd9ed7690fd723caebdd2b2ee54e50797d15edeb0d81e09dacc0dca900b49f", size = 78682, upload-time = "2026-12-23T22:08:06.905Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/c5/15/d3586f4b3bd321887e25c34c96de1df1211fad1f8ff76cb4fb661bff30ca/boto3_stubs_lite-1.45.10-py3-none-any.whl", hash = "sha256:5fd17263e90af47f7be25c78805b1aa17a3384420d84568e5c6a03666655d478", size = 44529, upload-time = "2026-12-30T01:13:42.043Z" },
+    { url = "https://files.pythonhosted.org/packages/f5/9d/4a7b57297a74b2aa115b59439fd5ea45526118c5f37c04f72d1364789a00/boto3_stubs_lite-1.45.8-py3-none-any.whl", hash = "sha256:472d1de25b5550e4b8f8daa274fbafccb18a78b7660ae285e40ef273e40c67d3", size = 44567, upload-time = "2026-12-23T22:08:03.802Z" },
 ]
 
 [package.optional-dependencies]
