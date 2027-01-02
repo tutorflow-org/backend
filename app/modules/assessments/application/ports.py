@@ -130,7 +130,13 @@ class Repository(Protocol):
     async def access(self, issue: UUID, *, student: bool) -> Access | None: ...
 
     async def list_issues(
-        self, student: bool, offset: int, limit: int, batch_id: UUID | None, student_id: UUID | None
+        self,
+        student: bool,
+        offset: int,
+        limit: int,
+        batch_id: UUID | None,
+        student_id: UUID | None,
+        attention_at: datetime | None,
     ) -> list[tuple[Access, Header]]: ...
 
     async def progress(self, ids: list[UUID]) -> dict[UUID, Data]: ...

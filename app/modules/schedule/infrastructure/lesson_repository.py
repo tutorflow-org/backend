@@ -68,6 +68,7 @@ class SqlLessons:
     session: AsyncSession
     tutor_id: UUID
     students: Subquery
+    connections: Subquery
     payments: Subquery
     remove_payment: Callable[[AsyncSession, UUID, UUID], Awaitable[None]]
 
@@ -133,6 +134,7 @@ class SqlLessons:
 
     def _query(self):
         names = self.students.c
+        links = self.connections.c
 
         return (
             select(
@@ -142,6 +144,7 @@ class SqlLessons:
                 self.payments.c.version,
                 SeriesRow,
                 names.archived_at,
+                links.id,
             )
             .outerjoin(
                 self.payments,
@@ -156,6 +159,14 @@ class SqlLessons:
                 self.students,
                 (names.id == LessonRow.student_id) & (names.tutor_id == LessonRow.tutor_id),
             )
+            .outerjoin(
+                self.connections,
+                (links.student_id == LessonRow.student_id)
+                & (links.tutor_id == LessonRow.tutor_id)
+                & names.archived_at.is_(None)
+                & LessonRow.student_excluded_at.is_(None)
+                & (LessonRow.ends_at > links.connected_at),
+            )
             .where(LessonRow.tutor_id == self.tutor_id, LessonRow.hidden_at.is_(None))
         )
 
@@ -167,6 +178,7 @@ class SqlLessons:
         version: UUID | None,
         template: SeriesRow | None,
         archived_at: datetime | None,
+        assignment_connection_id: UUID | None,
     ) -> LessonRecord:
         return LessonRecord(
             row.id,
@@ -185,6 +197,7 @@ class SqlLessons:
             utc(archived_at) if archived_at else None,
             row.revision,
             series_id=row.series_id,
+            assignment_connection_id=assignment_connection_id,
         )
 
     async def find(self, lesson_id: UUID) -> LessonRecord | None:
@@ -305,11 +318,31 @@ class SqlLessons:
         student_id: UUID | None,
         offset: int,
         limit: int,
+        scope: str,
     ) -> list[LessonRecord]:
         query = self._query()
 
+        if scope == "assignable":
+            query = query.where(self.connections.c.id.is_not(None))
+        elif scope == "overview":
+            query = query.where(LessonRow.status != "cancelled")
+        elif scope == "attention":
+            query = query.where(
+                ((LessonRow.status == "planned") & (LessonRow.ends_at <= self.now()))
+                | (
+                    (LessonRow.status == "completed")
+                    & (LessonRow.price > 0)
+                    & self.payments.c.paid_on.is_(None)
+                )
+            )
+
         if start is not None:
-            query = query.where(LessonRow.ends_at > utc(start))
+            in_range = LessonRow.ends_at > utc(start)
+
+            if scope == "overview":
+                in_range = in_range | (LessonRow.status == "planned")
+
+            query = query.where(in_range)
 
         if end is not None:
             query = query.where(LessonRow.starts_at < utc(end))

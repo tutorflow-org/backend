@@ -39,6 +39,7 @@ class InvitationPreview:
 
 @dataclass(frozen=True, slots=True)
 class Tutor:
+    connection_id: UUID
     id: UUID
     name: str
     archived: bool
@@ -222,7 +223,12 @@ class ConnectionService:
             now = self.now()
 
             for link in links:
-                tutor = Tutor(link.tutor_id, names[link.tutor_id], link.archived_at is not None)
+                tutor = Tutor(
+                    link.connection_id,
+                    link.tutor_id,
+                    names[link.tutor_id],
+                    link.archived_at is not None,
+                )
 
                 tutors.append(tutor)
                 lessons.extend(

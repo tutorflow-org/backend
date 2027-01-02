@@ -21,7 +21,7 @@ from ..domain import (
     validate_answer,
     visible_grades,
 )
-from .commands import Adjust
+from .commands import Adjust, Answer
 from .errors import AssessmentError, use_case
 from .ports import (
     Access,
@@ -52,13 +52,20 @@ def graded(row: Attempt, grades: Data, at: datetime) -> Attempt:
     )
 
 
-async def finish(repo: Repository, row: Attempt, version: Version, at: datetime) -> Attempt:
+async def effective_cards(repo: Repository, version: Version) -> list[Data]:
     corrected = await repo.keys(version.id)
+
+    return [
+        card | {"keys": corrected[str(pos)]} if str(pos) in corrected else card
+        for pos, card in enumerate(version.cards, 1)
+    ]
+
+
+async def finish(repo: Repository, row: Attempt, version: Version, at: datetime) -> Attempt:
     grades: Data = {}
 
-    for pos, source in enumerate(version.cards, 1):
+    for pos, card in enumerate(await effective_cards(repo, version), 1):
         key = str(pos)
-        card = source | {"keys": corrected.get(key, source["keys"])}
         value = automatic(card, row.answers.get(key))
         grades[key] = record_grade(None, value, None, at, None, False)
 
@@ -182,9 +189,12 @@ class AttemptService:
         limit: int,
         batch_id: UUID | None = None,
         student_id: UUID | None = None,
+        attention_only: bool = False,
     ) -> list[Data]:
         async with self.transaction(owner) as tx:
-            rows = await tx.repository.list_issues(student, offset, limit, batch_id, student_id)
+            rows = await tx.repository.list_issues(
+                student, offset, limit, batch_id, student_id, self.now() if attention_only else None
+            )
 
             progress = await tx.repository.progress([access.issue.id for access, _ in rows])
 
@@ -198,14 +208,15 @@ class AttemptService:
             await tx.lock()
 
             run = await load(tx.repository, identifier, student, self.now)
-            cards = run.version.cards
 
             if student:
                 cards = (
-                    [public_card(card) for card in cards]
+                    [public_card(card) for card in run.version.cards]
                     if run.attempts and not run.issue.cancelled_at
                     else []
                 )
+            else:
+                cards = await effective_cards(tx.repository, run.version)
 
             current = run.current()
             result = describe(run.access, run.version, student) | {
@@ -256,16 +267,22 @@ class AttemptService:
 
     @use_case
     async def answer(
-        self, owner: UUID, key: UUID, issue: UUID, attempt: UUID, position: int, answer: Data | None
+        self, owner: UUID, key: UUID, issue: UUID, attempt: UUID, position: int, command: Answer
     ) -> UUID:
         async with self.transaction(owner) as tx:
-            if old := await tx.replay(key, "saveTestAnswer", [issue, attempt, position, answer]):
+            if old := await tx.replay(
+                key, "saveTestAnswer", [issue, attempt, position, asdict(command)]
+            ):
                 return old
 
             run = await load(tx.repository, issue, True, self.now)
             row = run.playing(attempt)
+
+            check_revision(command.revision, row.revision)
+
             card = require_card(run.version.cards, position)
             answers = row.answers.copy()
+            answer = command.answer
 
             if answer is None:
                 answers.pop(str(position), None)

@@ -50,3 +50,39 @@ def test_manual_points_cannot_exceed_maximum_or_split_exam_points():
 def test_invalid_file_reference_cannot_enter_a_draft():
     with pytest.raises(InvalidAssessmentError, match="invalid_block"):
         inspect_cards([{"blocks": [{"kind": "file", "value": "bad-id"}]}])
+
+
+@pytest.mark.br(id="BR-027")
+@pytest.mark.parametrize(
+    ("mode", "key", "supplied", "credit"),
+    [
+        ("number", "-0,25", "−,250", 1),
+        ("number", "0", "−0.000", 1),
+        ("number", "12", "0012,00", 1),
+        ("number", "1.000000000000000001", "1", 0),
+        ("digits", "135", "531", 1),
+        ("multi", "13", "331", 0),
+        ("pairs", "312", "132", 0),
+        ("seq", "0123", "123", 0),
+        (None, "−1,2", "-1.2", 1),
+        (None, "001", "1", 0),
+        (None, "А,Б", "А.Б", 0),
+    ],
+    ids=[
+        "minus",
+        "negative-zero",
+        "decimal",
+        "precision",
+        "unordered",
+        "repeated",
+        "pairs",
+        "sequence",
+        "short",
+        "code",
+        "word",
+    ],
+)
+def test_short_answers_follow_the_answer_format(mode, key, supplied, credit):
+    card = {"kind": "short", "origin": {"mode": mode}, "keys": [key], "max_points": 1}
+
+    assert automatic(card, {"text": supplied}) == credit

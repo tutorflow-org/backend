@@ -1,5 +1,6 @@
 """Выбор только проверенных и доступных для выдачи оригиналов."""
 
+import hashlib
 from uuid import UUID
 
 from sqlalchemy import select
@@ -10,26 +11,38 @@ from .models import SourceRow
 
 
 def item(row: SourceRow) -> Item:
+    content, passage = row.content, row.passage
+
+    if passage and len(passage) == 64:
+        common, separator, question = content.partition("\n\n")
+
+        if separator and hashlib.sha256(common.encode()).hexdigest() == passage:
+            content, passage = question, common
+
     return Item(
         row.id,
         row.code,
         row.revision,
         row.position,
-        row.content,
-        row.passage,
+        content,
+        passage,
         row.source,
         row.checked_on,
+        row.template,
+        row.presentation,
+        tuple(row.answer_keys),
     )
 
 
 async def select_items(
     sessions: async_sessionmaker[AsyncSession],
+    template: str,
     position: int | None,
     ids: list[UUID] | None,
     offset: int,
     limit: int,
 ) -> list[Item]:
-    query = select(SourceRow).where(SourceRow.active.is_(True))
+    query = select(SourceRow).where(SourceRow.active.is_(True), SourceRow.template == template)
 
     if position is not None:
         query = query.where(SourceRow.position == position)

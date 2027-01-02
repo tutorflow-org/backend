@@ -145,6 +145,7 @@ class LessonResponse(BaseModel):
     series_price: int | None
     is_exception: bool
     student_archived: bool
+    assignment_connection_id: UUID | None = None
     version: str
 
 

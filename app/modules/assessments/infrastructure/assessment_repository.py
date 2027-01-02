@@ -268,7 +268,13 @@ class SqlAssessments:
         return Access(_issue(row[0]), row[1] is not None, row[2]) if row else None
 
     async def list_issues(
-        self, student: bool, offset: int, limit: int, batch_id: UUID | None, student_id: UUID | None
+        self,
+        student: bool,
+        offset: int,
+        limit: int,
+        batch_id: UUID | None,
+        student_id: UUID | None,
+        attention_at: datetime | None,
     ) -> list[tuple[Access, Header]]:
         query = (
             self._issues(student)
@@ -282,6 +288,27 @@ class SqlAssessments:
 
         if student_id:
             query = query.where(IssueRow.student_id == student_id)
+
+        if attention_at is not None:
+            query = query.where(
+                IssueRow.cancelled_at.is_(None),
+                self.sources.students.c.archived_at.is_(None),
+                self.sources.connections.c.account_id.is_not(None),
+            )
+            attempts = exists().where(AttemptRow.issue_id == IssueRow.id)
+            ongoing = attempts.where(AttemptRow.stopped_at.is_(None))
+
+            if student:
+                available = or_(IssueRow.due_at.is_(None), IssueRow.due_at > attention_at)
+                query = query.where(
+                    ongoing.where(AttemptRow.submitted_at.is_(None)) | (~attempts & available)
+                )
+            else:
+                query = query.where(
+                    ongoing.where(
+                        AttemptRow.submitted_at.is_not(None), AttemptRow.graded_at.is_(None)
+                    )
+                )
 
         return [
             (Access(_issue(issue), archived is not None, account), _header(version, count))

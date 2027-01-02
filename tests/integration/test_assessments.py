@@ -60,6 +60,12 @@ async def put(case, path, body):
     return await case.client.put(path, json=body, headers={"Idempotency-Key": str(uuid4())})
 
 
+async def put_answer(case, attempt, position, answer, revision=1):
+    return await put(
+        case, f"{attempt}/answers/{position}", {"revision": revision, "answer": answer}
+    )
+
+
 async def assign(case, test, recipients, **values):
     return await case.command(
         "/api/assessments/" + test["id"] + "/assign",
@@ -163,7 +169,7 @@ async def test_mixed_grades_no_key_leak_and_best_full_attempt(case):
         for n, value in enumerate(
             [{"text": "  орЁл "}, {"text": "Моё решение"}, {"selected": ["Б", "А"]}], 1
         ):
-            response = await put(pupil, f"{attempt}/answers/{n}", {"answer": value})
+            response = await put_answer(pupil, attempt, n, value, revision=n)
 
             assert response.status_code == 200, response.text
 
@@ -174,7 +180,7 @@ async def test_mixed_grades_no_key_leak_and_best_full_attempt(case):
 
         assert first["earned"] == 2 and first["pending"] == 1 and first["percent"] is None
         assert first["answers"]["1"]["text"] == "  орЁл "
-        assert (await put(pupil, attempt + "/answers/2", {"answer": None})).status_code == 409
+        assert (await put_answer(pupil, attempt, 2, None, first["revision"])).status_code == 409
 
         next_attempt = (await pupil.command(path + "/start")).json()["id"]
         second = path + "/attempts/" + next_attempt
@@ -220,6 +226,41 @@ async def test_mixed_grades_no_key_leak_and_best_full_attempt(case):
 
 
 @pytest.mark.br(id="BR-025")
+async def test_stale_tab_cannot_replace_or_clear_an_answer(case):
+    await case.register()
+
+    test = await create(case, [SHORT])
+
+    async with participant(case) as pupil:
+        recipient = await connect(case, pupil)
+        path, attempt = await start(case, pupil, test, recipient)
+        endpoint = attempt + "/answers/1"
+        [initial] = (await view(pupil, path))["attempts"]
+        revision = initial["revision"]
+        request = {"revision": revision, "answer": {"text": "Орёл"}}
+        headers = {"Idempotency-Key": str(uuid4())}
+
+        assert (await put(pupil, endpoint, {"answer": None})).status_code == 422
+
+        first = await pupil.client.put(endpoint, json=request, headers=headers)
+        replay = await pupil.client.put(endpoint, json=request, headers=headers)
+
+        assert first.status_code == replay.status_code == 200 and first.json() == replay.json()
+
+        for stale in ({"text": "Орел"}, None):
+            rejected = await put_answer(pupil, attempt, 1, stale, revision)
+
+            assert rejected.status_code == 409 and rejected.json()["code"] == "assessment_changed"
+
+        [current] = (await view(pupil, path))["attempts"]
+
+        assert current["revision"] == revision + 1
+        assert current["answers"]["1"]["text"] == "Орёл"
+        assert (await put_answer(pupil, attempt, 1, None, current["revision"])).status_code == 200
+        assert (await view(pupil, path))["attempts"][0]["answers"] == {}
+
+
+@pytest.mark.br(id="BR-025")
 @pytest.mark.br(id="BR-026")
 async def test_fixed_timer_survives_extension_and_archive_does_not_pause_expiry(case):
     await case.register()
@@ -237,10 +278,10 @@ async def test_fixed_timer_survives_extension_and_archive_does_not_pause_expiry(
 
         for number in [1, 2]:
             assert (
-                await put(pupil, f"{attempt}/answers/{number}", {"answer": {"text": "Орёл"}})
+                await put_answer(pupil, attempt, number, {"text": "Орёл"}, revision=number)
             ).status_code == 200
 
-        assert (await put(pupil, attempt + "/answers/2", {"answer": None})).status_code == 200
+        assert (await put_answer(pupil, attempt, 2, None, revision=3)).status_code == 200
 
         changed = {"due_at": None, "revision": original["revision"], "limit": 2, "duration": 90}
 
@@ -249,7 +290,7 @@ async def test_fixed_timer_survives_extension_and_archive_does_not_pause_expiry(
         ).status_code == 200
         assert (await view(pupil, path))["attempts"][0]["deadline"] == "2026-12-01T00:15:00Z"
         assert (await transition(case, recipient["student_id"], "archive")).status_code == 200
-        assert (await put(pupil, attempt + "/answers/1", {"answer": None})).status_code == 409
+        assert (await put_answer(pupil, attempt, 1, None, revision=4)).status_code == 409
 
         case.clock.value += timedelta(minutes=15)
 
@@ -314,9 +355,9 @@ async def test_attachments_require_start_then_submission_and_revocation_is_immed
                 headers={"Idempotency-Key": str(uuid4()), "X-Filename": "scan.jpg"},
             )
         ).json()["id"]
-        body = {"answer": {"text": "Решение", "files": [file]}}
+        body = {"text": "Решение", "files": [file]}
 
-        assert (await put(pupil, attempt + "/answers/1", body)).status_code == 200
+        assert (await put_answer(pupil, attempt, 1, body)).status_code == 200
         assert (await case.client.get(tutor + "/files/" + file)).status_code == 404
         assert (await pupil.command(attempt + "/submit", {})).status_code == 200
         assert (await case.client.get(tutor + "/files/" + file)).content == photo.getvalue()
@@ -399,9 +440,7 @@ async def test_rechecking_changes_automatic_grades_only_after_fresh_preview(case
         recipient = await connect(case, pupil)
         path, attempt = await start(case, pupil, test, recipient, limit=3)
 
-        assert (
-            await put(pupil, attempt + "/answers/1", {"answer": {"text": "орел"}})
-        ).status_code == 200
+        assert (await put_answer(pupil, attempt, 1, {"text": "орел"})).status_code == 200
         assert (await pupil.command(attempt + "/submit", {})).status_code == 200
         assert (await view(pupil, path))["best"] == 0
 
@@ -414,9 +453,7 @@ async def test_rechecking_changes_automatic_grades_only_after_fresh_preview(case
         identifier = (await pupil.command(path + "/start")).json()["id"]
         second = path + "/attempts/" + identifier
 
-        assert (
-            await put(pupil, second + "/answers/1", {"answer": {"text": "орел"}})
-        ).status_code == 200
+        assert (await put_answer(pupil, second, 1, {"text": "орел"})).status_code == 200
         assert (await pupil.command(second + "/submit", {})).status_code == 200
 
         attempt2 = (await view(pupil, path))["attempts"][1]
@@ -437,8 +474,14 @@ async def test_rechecking_changes_automatic_grades_only_after_fresh_preview(case
             await case.command(endpoint, command | {"token": final["token"]})
         ).status_code == 200
 
-        grades = (await view(pupil, path))["attempts"]
+        issued = await view(case, path.replace("/student", ""))
+        original = await view(case, "/api/assessments/" + test["id"])
+        visible = await view(pupil, path)
+        grades = visible["attempts"]
 
+        assert issued["cards"][0]["keys"] == command["keys"]
+        assert original["cards"][0]["keys"] == SHORT["keys"]
+        assert "keys" not in visible["cards"][0]
         assert [row["score"] for row in grades] == [1, 0.5]
         assert [row["points"] for row in grades[0]["grades"]["1"]["history"]] == [0, 1]
 
@@ -521,9 +564,7 @@ async def test_verified_origin_and_cancellation_stop_active_attempt(case, monkey
         assert opened["cards"][0]["origin"] == origin
         assert opened["duration"] == 10
         assert "keys" not in opened["cards"][0]
-        assert (
-            await put(pupil, attempt + "/answers/1", {"answer": {"text": "Орёл"}})
-        ).status_code == 200
+        assert (await put_answer(pupil, attempt, 1, {"text": "Орёл"})).status_code == 200
         assert (await case.command(path.replace("/student", "") + "/cancel")).status_code == 200
 
         case.clock.value += timedelta(minutes=11)

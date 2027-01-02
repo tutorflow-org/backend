@@ -6,7 +6,9 @@ from uuid import UUID
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StringConstraints
 
-from ..application import Adjust, Assign, Document, Grade, Recheck
+from app.api.parameters import ExamPresentation
+
+from ..application import Adjust, Answer, Assign, Document, Grade, Recheck
 
 
 type Title = Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)]
@@ -106,17 +108,29 @@ class TestLimits(Input):
         return Adjust(self.revision, self.due_at, self.limit, self.duration)
 
 
+type Coordinate = Annotated[float, Field(ge=0, le=1, allow_inf_nan=False, strict=True)]
+type Point = Annotated[list[Coordinate], Field(min_length=2, max_length=2)]
+type Stroke = Annotated[list[Point], Field(min_length=1, max_length=10000)]
+
+
 class AnswerInput(Input):
+    paths: list[Stroke] = Field(
+        default_factory=list[Stroke], max_length=2000, exclude_if=lambda items: not items
+    )
+    theme: int | None = Field(
+        default=None, ge=0, le=2, strict=True, exclude_if=lambda value: value is None
+    )
     text: str | None = Field(default=None, max_length=50_000)
     selected: list[AnswerText] = Field(default_factory=list, max_length=50)
     files: list[UUID] = Field(default_factory=list[UUID], max_length=5)
 
 
 class TestAnswer(Input):
+    revision: int = Field(ge=1)
     answer: AnswerInput | None
 
-    def command(self) -> dict[str, object] | None:
-        return self.answer.model_dump(mode="json") if self.answer else None
+    def command(self) -> Answer:
+        return Answer(self.revision, self.answer.model_dump(mode="json") if self.answer else None)
 
 
 class Submission(Input):
@@ -165,7 +179,7 @@ class Result(BaseModel):
     id: UUID
 
 
-class Original(BaseModel):
+class Original(ExamPresentation):
     checked_on: date | None = None
     position: int | None = None
     passage: str | None = None

@@ -18,6 +18,7 @@ from .infrastructure import SqlLessons
 def create_schedule(
     sessions: async_sessionmaker[AsyncSession],
     students: Subquery,
+    connections: Subquery,
     payments: Subquery,
     secret: str,
     now: Callable[[], datetime],
@@ -31,6 +32,7 @@ def create_schedule(
             partial(
                 SqlLessons,
                 students=students,
+                connections=connections,
                 payments=payments,
                 remove_payment=clear_payment,
                 notify_lesson=notify_lesson,

@@ -225,6 +225,7 @@ async def lifespan(
         lesson_service = schedule.create_schedule(
             sessions,
             students.student_directory,
+            students.active_connections,
             finance.payment_dates,
             settings.code_secret.get_secret_value(),
             now,
@@ -283,12 +284,14 @@ async def lifespan(
             items: list[UUID],
             revision: str,
             duration: int | None,
+            subject: str,
+            exam: str,
         ) -> UUID:
             document = assessments.Document(
                 title=title,
                 cards=[{"external_id": str(item)} for item in items],
-                subject="Русский язык",
-                tags=["ЕГЭ"],
+                subject=subject,
+                tags=[exam],
                 exam_revision=revision,
                 duration=duration,
             )

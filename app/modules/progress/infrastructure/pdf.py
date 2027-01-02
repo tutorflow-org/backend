@@ -2,6 +2,8 @@
 
 from html import escape
 from io import BytesIO
+from pathlib import Path
+from sys import platform
 from threading import Lock
 
 from reportlab.lib.styles import ParagraphStyle
@@ -17,13 +19,18 @@ _render_lock = Lock()
 
 def render(report: Snapshot) -> bytes:
     with _render_lock:
-        if "DejaVu" not in pdfmetrics.getRegisteredFontNames():
-            pdfmetrics.registerFont(
-                TTFont("DejaVu", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf")
-            )
+        if "ReportSans" not in pdfmetrics.getRegisteredFontNames():
+            path = Path("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf")
+
+            if platform == "darwin" and not path.is_file():
+                path = Path("/System/Library/Fonts/Supplemental/Arial.ttf")
+
+            pdfmetrics.registerFont(TTFont("ReportSans", str(path)))
 
         out = BytesIO()
-        style = ParagraphStyle("result", fontName="DejaVu", fontSize=11, leading=16, spaceAfter=8)
+        style = ParagraphStyle(
+            "result", fontName="ReportSans", fontSize=11, leading=16, spaceAfter=8
+        )
         text = [
             report.name,
             f"{report.start:%d.%m.%Y} — {report.end:%d.%m.%Y}",

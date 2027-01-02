@@ -104,6 +104,7 @@ class Invitation:
 
 @dataclass(frozen=True, slots=True)
 class Membership:
+    connection_id: UUID
     tutor_id: UUID
     student_id: UUID
     connected_at: datetime
