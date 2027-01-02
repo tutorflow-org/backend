@@ -42,7 +42,8 @@ def automatic(card: Data, answer: Data | None) -> float | None:
         return None
 
     if card["kind"] == "short":
-        mode = (card.get("origin") or {}).get("mode")
+        origin: Data = card.get("origin") or {}
+        mode = origin.get("mode")
         supplied = _comparable(answer["text"], mode)
         correct = any(supplied == _comparable(key, mode) for key in keys)
     else:
