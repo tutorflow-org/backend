@@ -197,6 +197,33 @@ async def test_catalog_scopes_identical_codes_and_rejects_mixed_versions(case):
 
 @pytest.mark.br(id="BR-029")
 @pytest.mark.br(id="BR-031")
+async def test_catalog_identifies_shared_media_before_individual_media(case):
+    await case.register()
+
+    body = "Вопрос.<table><tr><td>Б</td></tr></table>"
+    item = await register_question(
+        case,
+        "oge-math",
+        4,
+        body,
+        code="B12347",
+        shared="Общее условие.<table><tr><td>А</td></tr></table>",
+    )
+    individual = await register_question(
+        case, "oge-math", 5, body, code="B12348", shared="Общее условие."
+    )
+
+    assert item["shared_count"] == 1
+    assert item["media"] == [
+        {"kind": "table", "value": '[["А"]]'},
+        {"kind": "table", "value": '[["Б"]]'},
+    ]
+    assert individual["shared_count"] == 0
+    assert individual["media"] == item["media"][1:]
+
+
+@pytest.mark.br(id="BR-029")
+@pytest.mark.br(id="BR-031")
 async def test_reviewed_pairs_keep_display_options_but_hide_key(case):
     await case.register()
 

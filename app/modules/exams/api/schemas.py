@@ -28,6 +28,7 @@ class ExamItem(ExamPresentation):
     position: int
     content: str
     passage: str | None
+    shared_count: int = Field(default_factory=int, ge=0)
     source: str
     checked_on: date
 
