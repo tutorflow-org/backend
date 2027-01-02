@@ -284,12 +284,14 @@ async def lifespan(
             items: list[UUID],
             revision: str,
             duration: int | None,
+            subject: str,
+            exam: str,
         ) -> UUID:
             document = assessments.Document(
                 title=title,
                 cards=[{"external_id": str(item)} for item in items],
-                subject="Русский язык",
-                tags=["ЕГЭ"],
+                subject=subject,
+                tags=[exam],
                 exam_revision=revision,
                 duration=duration,
             )

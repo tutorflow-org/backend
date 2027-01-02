@@ -1,5 +1,6 @@
 """Проверка содержимого карточек, их копий и допустимых ответов."""
 
+import re
 from typing import Any
 from urllib.parse import urlsplit
 from uuid import UUID
@@ -114,11 +115,55 @@ def require_card(cards: list[Data], position: int) -> Data:
     return cards[position - 1]
 
 
+def _short_answer(origin: Data, text: str) -> bool:
+    if not text.strip() or len(text) > 500:
+        return False
+
+    mode = origin.get("mode")
+    value = text.strip()
+
+    if mode == "number":
+        return bool(re.fullmatch(r"[+−-]?(?:[0-9]+(?:[.,][0-9]+)?|[.,][0-9]+)", value))
+
+    if mode in {"digits", "seq"}:
+        return value.isascii() and value.isdigit()
+
+    if mode in {"single", "multi", "pairs"}:
+        choices = len(origin.get("list", []))
+
+        if not all("1" <= digit <= str(choices) for digit in value):
+            return False
+
+        if mode == "pairs":
+            return len(value) == len(origin.get("pairs", []))
+
+        return len(set(value)) == len(value) and (mode != "single" or len(value) == 1)
+
+    return True
+
+
 def validate_answer(card: Data, answer: Data) -> None:
     kind = card["kind"]
     text = answer.get("text") or ""
     selected = answer.get("selected", [])
     attachments = answer.get("files", [])
+    origin: Data = card.get("origin") or {}
+    theme = answer.get("theme")
+    themes = origin.get("themes", [])
+    paths = answer.get("paths", [])
+
+    if (themes and (theme is None or not 0 <= theme < len(themes))) or (
+        not themes and theme is not None
+    ):
+        raise InvalidAssessmentError("invalid_answer")
+
+    if paths and (
+        kind != "free"
+        or origin.get("template") != "oge-math"
+        or origin.get("position") != 22
+        or sum(map(len, paths)) > 40000
+    ):
+        raise InvalidAssessmentError("invalid_answer")
 
     if kind in {"single", "multiple"}:
         valid = (
@@ -130,13 +175,13 @@ def validate_answer(card: Data, answer: Data) -> None:
             and not attachments
         )
     elif kind == "short":
-        valid = bool(text.strip()) and len(text) <= 500 and not attachments and not selected
+        valid = _short_answer(origin, text) and not attachments and not selected
     else:
         valid = (
             not selected
             and len(set(attachments)) == len(attachments) <= 5
             and (
-                (bool(text.strip()) or bool(attachments))
+                (bool(text.strip()) or bool(attachments) or bool(paths))
                 if kind == "free"
                 else bool(attachments) and not text
             )

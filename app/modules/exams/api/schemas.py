@@ -5,6 +5,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.api.parameters import ExamPresentation
+
 
 class TemplateView(BaseModel):
     revision: str
@@ -14,9 +16,11 @@ class TemplateView(BaseModel):
     maxima: list[int]
     groups: list[list[int]]
     specs_url: str
+    exam: str
+    written: list[int]
 
 
-class ExamItem(BaseModel):
+class ExamItem(ExamPresentation):
     model_config = ConfigDict(from_attributes=True)
     id: UUID
     code: str

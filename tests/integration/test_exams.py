@@ -6,6 +6,8 @@ import pytest
 from sqlalchemy import update
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
+from app.modules.exams.import_bank import Review, checksum, store
+from app.modules.exams.infrastructure.fipi import parse_page
 from app.modules.exams.infrastructure.models import SourceRow
 from tests.integration.test_assessments import assign, connect, put_answer, start, view
 from tests.integration.test_connections import participant
@@ -122,3 +124,154 @@ async def test_training_progress_uses_exam_numbers_after_grading(case):
         assert outcome["review_positions"] == [8]
         assert outcome["skipped_positions"] == [22]
         assert any("№ 8" in line for line in progress["next_steps"])
+
+
+async def register_question(case, template, position, body, *, shared="", **fields):
+    prefix = f'<div class="qblock">{shared}</div>' if shared else ""
+    html = (
+        prefix
+        + f"""<div class="qblock" id="qB12345">
+      <form><div class="cell_0">{body}</div></form></div><script>setQCount(1,1,10)</script>"""
+    )
+    [question] = parse_page(html, 0)
+    review = Review.model_validate(
+        {
+            "template": template,
+            "revision": "test-v1",
+            "basis": "Учебная фикстура",
+            "source": "https://fipi.ru/bank/",
+            "entries": [
+                dict(code=question.code, sha256=checksum(question), position=position, **fields)
+            ],
+        }
+    )
+
+    async with async_sessionmaker(case.engine).begin() as session:
+        await store(session, [question], review)
+
+    [item] = await view(case, f"/api/exams/{template}/questions?position={position}")
+
+    return item
+
+
+async def assemble_training(case, item):
+    result = await case.command(
+        f"/api/exams/{item['template']}/assemble", {"questions": [item["id"]], "full": False}
+    )
+
+    assert result.status_code == 201, result.text
+
+    return await view(case, "/api/assessments/" + result.json()["id"])
+
+
+@pytest.mark.br(id="BR-029")
+@pytest.mark.br(id="BR-031")
+async def test_catalog_scopes_identical_codes_and_rejects_mixed_versions(case):
+    await case.register()
+
+    templates = await view(case, "/api/exams/templates")
+
+    assert {t["revision"]: len(t["maxima"]) for t in templates} == {
+        "ru-2027": 27,
+        "math-basic": 21,
+        "math-profile": 19,
+        "oge-math": 25,
+        "oge-ru": 13,
+    }
+
+    first = await register_question(case, "math-profile", 2, "Условие А", mode="number", keys=["2"])
+    second = await register_question(case, "math-basic", 3, "Условие Б", mode="number", keys=["1"])
+    path = "/api/exams/math-profile"
+
+    assert first["code"] == second["code"] and first["id"] != second["id"]
+    assert await view(case, path + "/questions") == [first]
+    assert await view(case, path + "/questions?position=3") == []
+    assert (await case.client.get(path + "/questions?position=21")).status_code == 409
+    assert (await case.command(path + "/assemble", {"questions": [first["id"]]})).status_code == 409
+    assert (
+        await case.command(
+            path + "/assemble", {"questions": [first["id"], second["id"]], "full": False}
+        )
+    ).status_code == 409
+
+
+@pytest.mark.br(id="BR-029")
+@pytest.mark.br(id="BR-031")
+async def test_reviewed_pairs_keep_display_options_but_hide_key(case):
+    await case.register()
+
+    item = await register_question(
+        case,
+        "math-basic",
+        2,
+        "Сопоставьте.",
+        mode="pairs",
+        list=["Раз", "Два", "Три"],
+        pairs=["А", "Б"],
+        keys=["31"],
+    )
+    doc = await assemble_training(case, item)
+
+    assert (
+        doc["tags"] == ["ЕГЭ"] and doc["exam_revision"] == "math-basic" and doc["duration"] is None
+    )
+    assert doc["cards"][0]["keys"] == ["31"] and "keys" not in item
+
+    async with participant(case) as learner:
+        student = await connect(case, learner)
+        issue, attempt = await start(case, learner, doc, student)
+        [card] = (await view(learner, issue))["cards"]
+
+        assert card["origin"]["list"] == item["list"] and card["origin"]["pairs"] == item["pairs"]
+        assert "keys" not in card and "keys" not in card["origin"]
+        assert (await put_answer(learner, attempt, 1, {"text": "4"})).status_code == 422
+        assert (await put_answer(learner, attempt, 1, {"text": "31"})).status_code == 200
+        assert (
+            await learner.command(attempt + "/submit", {"allow_empty": False})
+        ).status_code == 200
+        assert (await view(learner, issue))["attempts"][0]["score"] == 1
+
+
+@pytest.mark.br(id="BR-031")
+@pytest.mark.parametrize(
+    ("template", "position", "fields", "wrong", "answer"),
+    [
+        ("oge-math", 22, {}, {"paths": [[[0, 1.1]]]}, {"paths": [[[0, 0.5], [1, 1]]]}),
+        (
+            "oge-ru",
+            13,
+            {"themes": ["Первая", "Вторая", "Третья"]},
+            {"text": "Без темы"},
+            {"text": "Сочинение", "theme": 0},
+        ),
+    ],
+    ids=["plot", "essay"],
+)
+async def test_written_answer_survives_submission(case, template, position, fields, wrong, answer):
+    await case.register()
+
+    shared = "Общий текст." if position == 13 else ""
+    item = await register_question(
+        case, template, position, "Задание.", shared=shared, mode="free", **fields
+    )
+    doc = await assemble_training(case, item)
+
+    assert doc["tags"] == ["ОГЭ"] and doc["cards"][0]["kind"] == "free"
+    assert item["content"] == "Задание." and item["passage"] == (shared or None)
+
+    async with participant(case) as learner:
+        student = await connect(case, learner)
+        issue, attempt = await start(case, learner, doc, student)
+
+        assert (await put_answer(learner, attempt, 1, wrong)).status_code == 422
+        assert (await put_answer(learner, attempt, 1, answer)).status_code == 200
+        assert (
+            await learner.command(attempt + "/submit", {"allow_empty": False})
+        ).status_code == 200
+
+        [sent] = (await view(case, issue.replace("/student", "")))["attempts"]
+
+        assert sent["pending"] == 1
+
+        for name, value in answer.items():
+            assert sent["answers"]["1"][name] == value

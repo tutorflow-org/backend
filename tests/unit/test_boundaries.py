@@ -8,7 +8,7 @@ import grimp
 
 
 MODULES = {
-    "exams": {"bs4", "httpx"},
+    "exams": {"bs4", "httpx", "PIL"},
     "progress": {"reportlab"},
     "assessments": set(),
     "homework": set(),

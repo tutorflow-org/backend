@@ -3,6 +3,7 @@
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import date
+from typing import Any
 from uuid import UUID
 
 
@@ -16,7 +17,10 @@ class Item:
     passage: str | None
     source: str
     checked_on: date
+    template: str
+    presentation: dict[str, Any]
+    keys: tuple[str, ...]
 
 
-type Load = Callable[[int | None, list[UUID] | None, int, int], Awaitable[list[Item]]]
-type Save = Callable[[UUID, UUID, str, list[UUID], str, int | None], Awaitable[UUID]]
+type Load = Callable[[str, int | None, list[UUID] | None, int, int], Awaitable[list[Item]]]
+type Save = Callable[[UUID, UUID, str, list[UUID], str, int | None, str, str], Awaitable[UUID]]
