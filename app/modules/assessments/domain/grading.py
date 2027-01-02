@@ -1,10 +1,35 @@
 """Результаты попыток, перепроверка по ключу и приоритет решений преподавателя."""
 
+import re
 from datetime import datetime
 from typing import Any
 from uuid import UUID
 
 from .cards import Data, InvalidAssessmentError, check_points, complete
+
+
+def _comparable(value: str, mode: str | None) -> str:
+    text = value.strip().casefold()
+
+    if mode in {"digits", "multi"} and text.isascii() and text.isdigit():
+        return "".join(sorted(text))
+
+    if mode not in {None, "number"} or not re.fullmatch(
+        r"[+−-]?(?:[0-9]+(?:[.,][0-9]+)?|[.,][0-9]+)", text
+    ):
+        return text
+
+    clean = text.replace("−", "-").replace(",", ".")
+
+    if mode is None:
+        return clean
+
+    whole, _, fraction = clean.lstrip("+-").partition(".")
+    whole = whole.lstrip("0") or "0"
+    fraction = fraction.rstrip("0")
+    prefix = "-" if clean.startswith("-") and (whole != "0" or fraction) else ""
+
+    return prefix + whole + ("." + fraction if fraction else "")
 
 
 def automatic(card: Data, answer: Data | None) -> float | None:
@@ -17,7 +42,9 @@ def automatic(card: Data, answer: Data | None) -> float | None:
         return None
 
     if card["kind"] == "short":
-        correct = answer["text"].strip().casefold() in {key.strip().casefold() for key in keys}
+        mode = (card.get("origin") or {}).get("mode")
+        supplied = _comparable(answer["text"], mode)
+        correct = any(supplied == _comparable(key, mode) for key in keys)
     else:
         correct = set(answer["selected"]) == set(keys)
 
