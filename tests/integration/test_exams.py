@@ -126,11 +126,11 @@ async def test_training_progress_uses_exam_numbers_after_grading(case):
         assert any("№ 8" in line for line in progress["next_steps"])
 
 
-async def register_question(case, template, position, body, *, shared="", **fields):
+async def register_question(case, template, position, body, *, code="B12345", shared="", **fields):
     prefix = f'<div class="qblock">{shared}</div>' if shared else ""
     html = (
         prefix
-        + f"""<div class="qblock" id="qB12345">
+        + f"""<div class="qblock" id="q{code}">
       <form><div class="cell_0">{body}</div></form></div><script>setQCount(1,1,10)</script>"""
     )
     [question] = parse_page(html, 0)
@@ -205,6 +205,7 @@ async def test_reviewed_pairs_keep_display_options_but_hide_key(case):
         "math-basic",
         2,
         "Сопоставьте.",
+        code="B12346",
         mode="pairs",
         list=["Раз", "Два", "Три"],
         pairs=["А", "Б"],
